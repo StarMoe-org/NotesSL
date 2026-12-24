@@ -25,13 +25,13 @@ namespace ReNotes
 
 		/// <summary>
 		/// Folder shared by all ReNotes apps on this computer (LocalLow\ReNotes\Shared): settings.json, and by default
-		/// the download cache. Android keeps it inside the app, apps there cannot share files.
+		/// the download cache. Android and the browser keep it inside the app, apps there cannot share files.
 		/// </summary>
 		public static string Shared
 		{
 			get
 			{
-#if UNITY_ANDROID && !UNITY_EDITOR
+#if (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
 				return Path.Combine(AppData, "Shared");
 #else
 				return Path.Combine(Path.GetDirectoryName(AppData.TrimEnd('/', '\\')), "Shared");
@@ -51,10 +51,10 @@ namespace ReNotes
 		/// <summary>
 		/// Downloaded bundles, one file per bundle version: the game puts its content hash at the end of the file name.
 		/// </summary>
-		public static string Bundles => Path.Combine(Cache, "bundles");
+		public static string Bundles => Path.Combine(ReNotesWeb.Active ? ReNotesWeb.SessionFolder : Cache, "bundles");
 
 		/// <summary>Bundles converted for desktop GPUs.</summary>
-		public static string Patched => Path.Combine(Cache, "patched");
+		public static string Patched => Path.Combine(ReNotesWeb.Active ? ReNotesWeb.SessionFolder : Cache, "patched");
 
 		/// <summary>The user's own app data (CP: profile cards).</summary>
 		public static string User => Path.Combine(AppData, "user");

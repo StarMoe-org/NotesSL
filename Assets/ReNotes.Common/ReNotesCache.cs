@@ -225,7 +225,8 @@ namespace ReNotes
 		/// </summary>
 		public static void SweepOldVersions(IEnumerable<string> currentFileNames)
 		{
-			if (Interlocked.Exchange(ref sweepStarted, 1) != 0)
+			// In the browser the bundles go with the page.
+			if (ReNotesWeb.Active || Interlocked.Exchange(ref sweepStarted, 1) != 0)
 			{
 				return;
 			}

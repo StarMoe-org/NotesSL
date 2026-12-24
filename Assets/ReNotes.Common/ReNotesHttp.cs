@@ -104,8 +104,10 @@ namespace ReNotes
 				{
 					using (var request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbGET))
 					{
-						request.downloadHandler = new DownloadHandlerFile(temp) { removeFileOnAbort = true };
+						// The browser's files are memory anyway.
+						request.downloadHandler = ReNotesWeb.Active ? new DownloadHandlerBuffer() : (DownloadHandler)new DownloadHandlerFile(temp) { removeFileOnAbort = true };
 						await SendAsync(request, onBytes, ct);
+						if (ReNotesWeb.Active) File.WriteAllBytes(temp, request.downloadHandler.data);
 					}
 					ReNotesCache.Commit(temp, item.Path);
 				}
@@ -189,6 +191,8 @@ namespace ReNotes
 		private static async UniTask SendAsync(UnityWebRequest request, Action<long> onBytes, CancellationToken ct, float stall = 0f)
 		{
 			if (stall <= 0f) stall = Offline ? OfflineStallSeconds : StallSeconds;
+			// Loading stops the page's only thread for seconds at a time, and with it the count of what came in.
+			if (ReNotesWeb.Active) stall *= 6f;
 			UnityWebRequestAsyncOperation op = request.SendWebRequest();
 			ulong last = 0;
 			float at = Time.realtimeSinceStartup;

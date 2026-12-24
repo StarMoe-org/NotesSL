@@ -82,7 +82,11 @@ namespace CriWare.Assets
 					}
 					text = "file:///" + Path.GetFullPath(text);
 				}
+#if ENABLE_CACHING
 				string path = Caching.currentCacheForWriting.path;
+#else
+				string path = Application.temporaryCachePath;
+#endif
 				if (!Directory.Exists(path))
 				{
 					DirectoryInfo directoryInfo = Directory.CreateDirectory(path);

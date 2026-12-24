@@ -85,9 +85,10 @@ namespace NotesSL
 				boot.Gameplay.LivePlaySettings.LiveMode, boot.View.LiveViewSettings.NoteSkinId, boot.View.LiveViewSettings.NoteEffectSkinId, boot.View.LiveViewSettings.LiveSkinId,
 				boot.View.LiveViewSettings.ScreenMode, boot.View.LiveViewSettings.MvQuality);
 			need.CurrentQuality = boot.View.CurrentLiveQuality;
-			List<string> sounds = LiveSoundCueSheetLoader.GetSeAndVoiceCueSheetAddresses(boot, data);
+			// The page has its own copies of the sounds (NSWebAudio).
+			List<string> sounds = ReNotesWeb.Active ? new List<string>() : LiveSoundCueSheetLoader.GetSeAndVoiceCueSheetAddresses(boot, data);
 			long music = boot.Music.UseMusic.MusicMasterSoundId;
-			if (music > 0) sounds.Add(LiveSoundCueSheetLoader.GetCueSheetAddressFromSoundId(music));
+			if (music > 0 && !ReNotesWeb.Active) sounds.Add(LiveSoundCueSheetLoader.GetCueSheetAddressFromSoundId(music));
 			// The other difficulties' charts are small, and with them the whole song can be played offline.
 			sounds.AddRange(NSSong.Difficulties.Select(d => song.Chart(d)).Where(a => a != null));
 			using var loader = new LiveResourceLoader();

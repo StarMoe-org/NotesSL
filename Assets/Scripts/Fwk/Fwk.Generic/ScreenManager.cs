@@ -121,7 +121,7 @@ namespace Fwk.Generic
 		private void LateUpdate()
 		{
 			UpdatePinnedSafeArea();
-#if UNITY_STANDALONE && !UNITY_EDITOR
+#if (UNITY_STANDALONE || UNITY_WEBGL) && !UNITY_EDITOR
 			// 桌面窗口可以随时拖动大小，照手机改分辨率时那样通知界面重新排。
 			if (Width > 0 && (_cachedScreenWidth != Screen.width || _cachedScreenHeight != Screen.height))
 			{
@@ -419,8 +419,8 @@ namespace Fwk.Generic
 
 		public void ApplyResolutionScaling(int baseLength, float scale = 1f)
 		{
-#if UNITY_STANDALONE && !UNITY_EDITOR
-			// 原版按手机屏幕强制全屏并改分辨率；桌面上窗口大小归用户管。
+#if (UNITY_STANDALONE || UNITY_WEBGL) && !UNITY_EDITOR
+			// 原版按手机屏幕强制全屏并改分辨率；桌面上窗口大小归用户管，网页里归外面的页面管。
 			FollowWindow();
 			InvokeResolutionChangedCallback();
 #else

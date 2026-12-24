@@ -63,6 +63,7 @@ namespace ReNotes
 				public int StreamOffsetField = -1;
 				public int StreamOffsetBytes = 8;
 				public int StreamSizeField = -1;
+				public int StreamEnd = -1;
 				public string StreamPath = string.Empty;
 			}
 
@@ -165,6 +166,38 @@ namespace ReNotes
 				return result;
 			}
 
+			/// <summary>
+			/// Moves the data of a texture or mesh from the stream into the object; the object as it is when it streams nothing.
+			/// Its fields up to the data, the data, the fields between, then an empty m_StreamData and the fields behind it.
+			/// </summary>
+			public byte[] Inline(byte[] obj, TtNode[] tree)
+			{
+				if (!Array.Exists(tree, n => n.Name == "m_StreamData")) return obj;
+				var fields = new Fields();
+				int pos = 0;
+				Walk(tree, 0, obj, ref pos, fields);
+				if (fields.StreamSizeField < 0) throw new InvalidDataException("unknown layout of streamed data");
+				uint size = BitConverter.ToUInt32(obj, fields.StreamSizeField);
+				if (size == 0u) return obj;
+				if (fields.ImageLengthOffset < 0 || fields.ImageEnd > fields.StreamOffsetField || BitConverter.ToInt32(obj, fields.ImageLengthOffset) != 0)
+				{
+					throw new InvalidDataException("unknown layout of streamed data");
+				}
+				long offset = fields.StreamOffsetBytes == 8 ? BitConverter.ToInt64(obj, fields.StreamOffsetField) : BitConverter.ToUInt32(obj, fields.StreamOffsetField);
+				byte[] data = Slice(Source(fields.StreamPath.Substring(fields.StreamPath.LastIndexOf('/') + 1)), offset, size);
+				int padded = (data.Length + 3) & ~3;
+				int between = fields.StreamOffsetField - fields.ImageEnd, behind = obj.Length - fields.StreamEnd;
+				// offset, size and the path's length, all 0
+				int emptyStream = fields.StreamOffsetBytes + 8;
+				var result = new byte[fields.ImageDataOffset + padded + between + emptyStream + behind];
+				Buffer.BlockCopy(obj, 0, result, 0, fields.ImageDataOffset);
+				Put(result, fields.ImageLengthOffset, BitConverter.GetBytes(data.Length));
+				Buffer.BlockCopy(data, 0, result, fields.ImageDataOffset, data.Length);
+				Buffer.BlockCopy(obj, fields.ImageEnd, result, fields.ImageDataOffset + padded, between);
+				Buffer.BlockCopy(obj, fields.StreamEnd, result, result.Length - behind, behind);
+				return result;
+			}
+
 			private void AppendStream(byte[] obj, Fields fields, string node, byte[] data)
 			{
 				MemoryStream stream = Target(node);
@@ -246,7 +279,8 @@ namespace ReNotes
 			private static void Walk(TtNode[] tree, int index, byte[] buf, ref int pos, Fields fields)
 			{
 				TtNode node = tree[index];
-				if (node.Name == "image data")
+				// A texture's pixels; a mesh's vertices (a Texture2DArray also has an m_DataSize, a plain number).
+				if (node.Name == "image data" || (node.Name == "m_DataSize" && node.Children.Count == 2))
 				{
 					int length = BitConverter.ToInt32(buf, pos);
 					fields.ImageLengthOffset = pos;
@@ -263,6 +297,7 @@ namespace ReNotes
 					int pathLength = BitConverter.ToInt32(buf, fields.StreamSizeField + 4);
 					fields.StreamPath = Encoding.UTF8.GetString(buf, fields.StreamSizeField + 8, pathLength);
 					pos = (fields.StreamSizeField + 8 + pathLength + 3) & ~3;
+					fields.StreamEnd = pos;
 					return;
 				}
 				if ((node.TypeFlags & 1) != 0 && node.Children.Count == 2)

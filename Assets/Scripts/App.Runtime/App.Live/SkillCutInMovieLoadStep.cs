@@ -84,7 +84,13 @@ namespace App.Live
 			if (list == null || _targetCachedParam != param)
 			{
 				list = new List<long>();
-				if (param.IsShowLiveSkillEffect)
+#if UNITY_WEBGL && !UNITY_EDITOR
+				// NotesSL: the page cannot play these videos. With none listed the cut-in shows the member's picture, as it does for cards without a video.
+				bool isShown = false;
+#else
+				bool isShown = param.IsShowLiveSkillEffect;
+#endif
+				if (isShown)
 				{
 					ValueEnumerable<FromEnumerable<IMemberData>, IMemberData> valueEnumerable = param.MemberDataContainer.SelfMemberList.AsValueEnumerable();
 					ValueEnumerator<FromEnumerable<IMemberData>, IMemberData> enumerator = ValueEnumerableExtensions.GetEnumerator(in valueEnumerable);

@@ -195,7 +195,12 @@ namespace Cysharp.Threading.Tasks
         {
             static readonly WaitCallback switchToCallback = Callback;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // NotesSL: the browser has no threads, work queued to the pool would never run. It runs on here instead.
+            public bool IsCompleted => true;
+#else
             public bool IsCompleted => false;
+#endif
             public void GetResult() { }
 
             public void OnCompleted(Action continuation)
@@ -270,7 +275,12 @@ namespace Cysharp.Threading.Tasks
         {
             static readonly Action<object> switchToCallback = Callback;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // NotesSL: the browser has no threads, work queued to the pool would never run. It runs on here instead.
+            public bool IsCompleted => true;
+#else
             public bool IsCompleted => false;
+#endif
             public void GetResult() { }
 
             public void OnCompleted(Action continuation)

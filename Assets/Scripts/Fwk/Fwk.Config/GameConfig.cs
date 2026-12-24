@@ -343,6 +343,10 @@ namespace Fwk.Config
 
 		public void SetFrameRateValue(int rate)
 		{
+#if UNITY_WEBGL && !UNITY_EDITOR
+			// 网页里设了帧率，Unity 就改用定时器，画面一跳一跳；不设才跟着屏幕刷新走。
+			rate = -1;
+#endif
 			Application.targetFrameRate = rate;
 		}
 

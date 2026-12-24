@@ -300,7 +300,9 @@ namespace CriWare.Assets
 					goto IL_1480;
 					IL_0ecf:
 					AssetBundleRequestOptions assetBundleRequestOptions3 = _003C_003E8__1.data;
+#if ENABLE_CACHING
 					bool flag2 = Caching.MarkAsUsed(assetBundleRequestOptions3.BundleName, Hash128.Parse(assetBundleRequestOptions3.Hash));
+#endif
 					if (_003C_003E8__1.data.BundleName.StartsWith("cpk_"))
 					{
 						bindId = (_003Cbind_003E5__5 = CriAddressables.CpkBinder.BindCpk(null, _003Cpathset_003E5__2.local));

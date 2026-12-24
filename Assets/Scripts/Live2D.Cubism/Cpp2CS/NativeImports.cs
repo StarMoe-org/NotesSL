@@ -4,6 +4,16 @@ namespace Cpp2CS
 {
 	public static class NativeImports
 	{
+#if UNITY_WEBGL && !UNITY_EDITOR
+		// The browser has no C library to call.
+		public static float fmodf(float value, float divisor) => value % divisor;
+
+		public static float atan2f(float y, float x) => System.MathF.Atan2(y, x);
+
+		public static float sinf(float value) => System.MathF.Sin(value);
+
+		public static double cos(double value) => System.Math.Cos(value);
+#else
 #if UNITY_ANDROID && !UNITY_EDITOR
 		private const string Libm = "libm.so";
 #else
@@ -16,6 +26,13 @@ namespace Cpp2CS
 		[DllImport(Libm, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 		public static extern float atan2f(float y, float x);
 
+		[DllImport(Libm, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+		public static extern float sinf(float value);
+
+		[DllImport(Libm, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+		public static extern double cos(double value);
+#endif
+
 #if UNITY_ANDROID && !UNITY_EDITOR
 		[DllImport(Libm, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 		public static extern void sincosf(float value, ref float sine, ref float cosine);
@@ -26,12 +43,6 @@ namespace Cpp2CS
 			cosine = (float)System.Math.Cos(value);
 		}
 #endif
-
-		[DllImport(Libm, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-		public static extern float sinf(float value);
-
-		[DllImport(Libm, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-		public static extern double cos(double value);
 
 #if UNITY_ANDROID && !UNITY_EDITOR
 		[DllImport(Libm, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

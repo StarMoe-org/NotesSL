@@ -385,6 +385,10 @@ namespace App.Live
 				LiveResourceLoader loader = GetResourceLoader();
 				_loader = loader;
 				ILiveResourceLoadParameter loadParam = CreateLoadParameter();
+#if UNITY_WEBGL && !UNITY_EDITOR
+				// NotesSL: the page plays its own copies of the sounds (SoundCueSheetLoader.LoadPageCueSheet), so the game's are not downloaded.
+				List<string> seAndVoiceCueSheetAddresses = new List<string>();
+#else
 				LiveStateProperty property = _property;
 				List<string> seAndVoiceCueSheetAddresses = LiveSoundCueSheetLoader.GetSeAndVoiceCueSheetAddresses(property.BootData, property.LiveDataContainer);
 				long musicMasterSoundId = _property.BootData.Music.UseMusic.MusicMasterSoundId;
@@ -392,6 +396,7 @@ namespace App.Live
 				{
 					seAndVoiceCueSheetAddresses.Add(LiveSoundCueSheetLoader.GetCueSheetAddressFromSoundId(musicMasterSoundId));
 				}
+#endif
 				await loader.DownloadLiveAssets(loadParam, ct, seAndVoiceCueSheetAddresses);
 				_loadingStatus = LoadingStatus.Loading;
 				_cueSheetLoader = new LiveSoundCueSheetLoader(SingletonBehaviour<SoundManager>.Instance);

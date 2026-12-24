@@ -1705,6 +1705,9 @@ namespace Fwk.Sound
 		[AsyncStateMachine(typeof(_003CLoadCueSheetCoreAsync_003Ed__24))]
 		private UniTask<bool> LoadCueSheetCoreAsync(string cueSheetName, CancellationToken token)
 		{
+#if UNITY_WEBGL && !UNITY_EDITOR
+			return LoadPageCueSheet(cueSheetName);
+#else
 			_003CLoadCueSheetCoreAsync_003Ed__24 obj = new _003CLoadCueSheetCoreAsync_003Ed__24
 			{
 				_003C_003E1__state = -1,
@@ -1714,7 +1717,21 @@ namespace Fwk.Sound
 			};
 			obj.MoveNext();
 			return ((AsyncUniTaskMethodBuilder<bool>)obj._003C_003Et__builder).Task;
+#endif
 		}
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+		/// <summary>NotesSL: the page plays its own copies of the sounds, found by the cue's name (NotesWebAudio.jslib). The sheet is only a name here, nothing is downloaded.</summary>
+		private UniTask<bool> LoadPageCueSheet(string cueSheetName)
+		{
+			IncrementReferenceCount(cueSheetName);
+			if (!_splitAcbs.ContainsKey(cueSheetName))
+			{
+				_splitAcbs[cueSheetName] = (CriAtomExAcb.LoadAcbData(new byte[1], null, null), null);
+			}
+			return UniTask.FromResult(true);
+		}
+#endif
 
 		public async UniTask<bool> TryLoadSplitCueSheetAsync(long masterCueSheetId, CancellationToken token)
 		{
@@ -1725,6 +1742,9 @@ namespace Fwk.Sound
 		[AsyncStateMachine(typeof(_003CLoadSplitCueSheetCoreAsync_003Ed__29))]
 		private UniTask<bool> LoadSplitCueSheetCoreAsync(string cueSheetName, string address, CancellationToken token)
 		{
+#if UNITY_WEBGL && !UNITY_EDITOR
+			return LoadPageCueSheet(cueSheetName);
+#else
 			_003CLoadSplitCueSheetCoreAsync_003Ed__29 obj = new _003CLoadSplitCueSheetCoreAsync_003Ed__29
 			{
 				_003C_003E1__state = -1,
@@ -1735,6 +1755,7 @@ namespace Fwk.Sound
 			};
 			obj.MoveNext();
 			return ((AsyncUniTaskMethodBuilder<bool>)obj._003C_003Et__builder).Task;
+#endif
 		}
 
 		public CriAtomExAcb GetLoadedAcb(string cueSheetName)

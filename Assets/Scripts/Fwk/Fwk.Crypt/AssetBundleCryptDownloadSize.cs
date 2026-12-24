@@ -306,7 +306,11 @@ namespace Fwk.Crypt
 				}
 				string bundleName = assetBundleRequestOptions.BundleName;
 				CachedAssetBundle cachedAssetBundle = default;
+#if ENABLE_CACHING
 				return Caching.IsVersionCached(new CachedAssetBundle(bundleName, hash));
+#else
+				return false;
+#endif
 			}
 			return false;
 		}

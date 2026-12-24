@@ -30,10 +30,22 @@ namespace ReNotes
 			public string Folder => Path.Combine(ReNotesPaths.Master, Region, Master);
 		}
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+		public static readonly string[] SourceNames = { "MoeNotes", "GitHub", "jsDelivr" };
+#else
 		public static readonly string[] SourceNames = { "GitHub", "jsDelivr" };
+#endif
+
+		/// <summary>MoeNotes' own copy of the same files, compressed on the way; it has the region's tables in another folder.</summary>
+		private const string Site = "https://metadata.bdon.moe/";
+
+		private static string TablesOf(string source) => source + (source == Site ? "tw/master/" : Region + "/");
 
 		public static readonly string[] SourceUrls =
 		{
+#if UNITY_WEBGL && !UNITY_EDITOR
+			Site,
+#endif
 			"https://raw.githubusercontent.com/StarMoe-org/moenotes-masterdata/main/",
 			"https://cdn.jsdelivr.net/gh/StarMoe-org/moenotes-masterdata@main/"
 		};
@@ -58,6 +70,23 @@ namespace ReNotes
 				PlayerPrefs.Save();
 				ReNotesShared.Follow(ReNotesShared.MasterUrl, url);
 			}
+		}
+
+		/// <summary>The tables this program reads (without ".json"); only these are downloaded. Null = all of them.</summary>
+		public static HashSet<string> Wanted;
+
+		private static bool IsWanted(string file) => Wanted == null || Wanted.Contains(Path.GetFileNameWithoutExtension(file));
+
+		/// <summary>
+		/// A finished download that asked for every wanted table. Its mark has the names it asked for, or just a number when that
+		/// was all of them; a name the server did not have counts too, or it would be asked for at every start.
+		/// </summary>
+		private static bool IsWhole(string folder)
+		{
+			string done = Path.Combine(folder, Complete);
+			if (!File.Exists(done)) return false;
+			string mark = File.ReadAllText(done, Encoding.UTF8).Trim();
+			return int.TryParse(mark, out _) || (Wanted != null && Wanted.IsSubsetOf(mark.Split('\n')));
 		}
 
 		/// <summary>The version whose tables <see cref="Table"/> reads.</summary>
@@ -121,12 +150,13 @@ namespace ReNotes
 		{
 			string folder = version.Folder;
 			string done = Path.Combine(folder, Complete);
-			if (!File.Exists(done))
+			if (!IsWhole(folder))
 			{
-				List<string> sources = Sources().OrderByDescending(u => u == answered).Select(u => u + version.Region + "/").ToList();
+				List<string> sources = Sources().OrderByDescending(u => u == answered).Select(TablesOf).ToList();
 				(int first, byte[] manifest) = await ReNotesHttp.GetFirstAsync(sources.Select(u => u + ManifestName).ToArray(), ct);
 				string[] from = await SameData(sources, first, manifest, ct);
 				Dictionary<string, string> tables = Tables(manifest);
+				foreach (string name in tables.Keys.Where(n => !IsWanted(n)).ToList()) tables.Remove(name);
 				if (tables.Count == 0) throw new InvalidDataException("主数据清单是空的");
 				Version old = LoadLast();
 				await UniTask.RunOnThreadPool(() => TakeOver(old, tables, folder), cancellationToken: ct);
@@ -134,7 +164,7 @@ namespace ReNotes
 					.Where(i => !File.Exists(i.Path)).ToList();
 				await ReNotesHttp.DownloadAllAsync(missing, Parallel, (n, _) => onProgress?.Invoke(n, missing.Count), ct);
 				ReNotesCache.WriteAllBytes(Path.Combine(folder, ManifestName), manifest, replace: true);
-				ReNotesCache.WriteAllBytes(done, Encoding.UTF8.GetBytes(tables.Count.ToString()), replace: true);
+				ReNotesCache.WriteAllBytes(done, Encoding.UTF8.GetBytes(Wanted == null ? tables.Count.ToString() : string.Join("\n", Wanted)), replace: true);
 			}
 			ReNotesCache.WriteAllBytes(Path.Combine(RegionFolder, "last.json"), Encoding.UTF8.GetBytes(new JObject
 			{
@@ -174,7 +204,7 @@ namespace ReNotes
 				if (!File.Exists(file)) return null;
 				JObject o = JObject.Parse(File.ReadAllText(file));
 				var version = new Version { Region = Region, Master = (string)o["master"], Asset = (string)o["asset"], Client = (string)o["client"], Cdn = o["cdn"].ToObject<string[]>() };
-				return File.Exists(Path.Combine(version.Folder, Complete)) ? version : null;
+				return IsWhole(version.Folder) ? version : null;
 			}
 			catch (Exception ex)
 			{

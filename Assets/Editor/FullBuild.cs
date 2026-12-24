@@ -11,9 +11,10 @@ using UnityEngine.Rendering;
 /// <summary>
 /// 出包入口。加 -release 出正式包，-skipAddressables 跳过资源构建。
 /// Windows x64（Mono）：-executeMethod FullBuild.Windows -out &lt;exe 路径&gt;；
-/// 安卓 arm64（IL2CPP）：-buildTarget Android -executeMethod FullBuild.Android -out &lt;apk 路径&gt;。
+/// 安卓 arm64（IL2CPP）：-buildTarget Android -executeMethod FullBuild.Android -out &lt;apk 路径&gt;；
+/// 网页（WebGL 2）：-buildTarget WebGL -executeMethod FullBuild.Web -out &lt;文件夹&gt;，见 FullBuild.Web.cs。
 /// </summary>
-public static class FullBuild
+public static partial class FullBuild
 {
 	public static void Windows()
 	{
@@ -38,6 +39,9 @@ public static class FullBuild
 		PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Minimal);
 		PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSpeed);
 		PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+		// 每次发布都要变大，否则装不上去：0.2.0 是 200（0.1.0 是 1）
+		Version version = Version.Parse(PlayerSettings.bundleVersion);
+		PlayerSettings.Android.bundleVersionCode = version.Major * 10000 + version.Minor * 100 + version.Build;
 		// 与原包一致
 		PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)26;
 		PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)36;
@@ -102,7 +106,7 @@ public static class FullBuild
 		return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
 	}
 
-	private static void Build(BuildTarget target, BuildTargetGroup group, string output)
+	private static void Build(BuildTarget target, BuildTargetGroup group, string output, Action<string> finish = null)
 	{
 		string[] args = Environment.GetCommandLineArgs();
 		// 下载的资源包会用到工程里没有直接引用的引擎组件
@@ -132,6 +136,7 @@ public static class FullBuild
 		};
 		BuildReport report = BuildPipeline.BuildPlayer(options);
 		Debug.Log($"[FullBuild] {report.summary.result} errors={report.summary.totalErrors} size={report.summary.totalSize} time={report.summary.totalTime} -> {output}");
+		if (report.summary.result == BuildResult.Succeeded) finish?.Invoke(output);
 		EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
 	}
 }

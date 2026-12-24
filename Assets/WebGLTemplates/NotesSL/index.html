@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; }
+    #unity-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; background: #000; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="0"></canvas>
+  <script>
+    // 嵌入协议 v1。宿主用 <iframe allow="autoplay; fullscreen; screen-wake-lock"> 嵌入本页，消息都是 { type: "notes-sl:*", ... } 对象。
+    //
+    // 宿主 → 本页（只接受直接父窗口发来的消息；没就绪时收到的 play 会在就绪后执行）：
+    //   { type: "notes-sl:play", music: 100001, difficulty: "expert", auto?: false, settings?: {...} }
+    //       music 是歌曲编号（MasterLiveMusic），difficulty 是 easy / normal / hard / expert；auto 为 true 时由游戏自己演奏。
+    //       settings 各项都可省，省略的保持上次的值：noteSpeed 1..12，timing -3..3，musicVolume / noteVolume / seVolume /
+    //       backgroundBrightness / laneOpacity 0..100，mirror / fastSlow / judgeDetail 真假。
+    //   { type: "notes-sl:pause" }                  暂停，由游戏自己的暂停菜单继续、重来或退出；切到后台时也会自动暂停
+    //   { type: "notes-sl:exit" }                   离开这一局，回到 ready
+    //   { type: "notes-sl:mute", muted: true }      静音或恢复
+    //
+    // 本页 → 宿主（不含敏感内容，targetOrigin 为 "*"）：
+    //   { type: "notes-sl:loader", v: 1, progress: 0..1 }                   引擎文件的下载进度
+    //   { type: "notes-sl:state", v: 1, phase, progress, text?, music?, difficulty?, error? }
+    //       phase：booting（同步数据）| ready（可以 play）| loading（准备歌曲）| playing | error（启动失败，只能重新载入本页）
+    //   { type: "notes-sl:result", v: 1, music, difficulty, auto, finished, score, rank, maxCombo, life, power,
+    //     judgements: { just, perfect, great, good, bad, miss }, fast, late, fullCombo, allPerfect }
+    //       一局结束或中途离开（finished 为 false）时发一次，之后回到 ready
+    //   { type: "notes-sl:audio", v: 1, running }                           浏览器是否让本页发声。为 false 时歌曲会一直等，要请用户点一下画面（点在本页里）
+    //   { type: "notes-sl:error", v: 1, code, message }                     单条指令没有执行：busy | failed | invalid_message | invalid_chart | load_failed；
+    //                                                                       code 为 engine 时是引擎报的错，多半还能继续（不能继续时另发 phase 为 error 的 state）
+    //
+    // 地址参数：assets 是游戏资源的来源（官方 CDN 不允许网页访问，要用镜像或中转；可以是相对本页的路径），
+    //           charts 是谱面站（声音文件取自这里），
+    //           lang 是游戏文字的语言：ja / en / zh-Hant / zh-Hans / ko（省略时跟随浏览器）。
+    // 浏览器只在用户碰过页面后才放声音，宿主要在 iframe 上委托 autoplay。
+    (function () {
+      var PREFIX = "notes-sl:", embedded = window.parent !== window, query = new URLSearchParams(location.search), config = {};
+      ["assets", "charts"].forEach(function (name) {
+        var value = query.get(name);
+        if (value) config[name] = new URL(value, location.href).href;
+      });
+      if (query.get("lang")) config.lang = query.get("lang");
+      var host = window.NotesSLHost = {
+        inbox: [],
+        config: config,
+        post: function (message) {
+          if (embedded) window.parent.postMessage(message, "*");
+          else console.log("[NotesSL] " + JSON.stringify(message));
+        }
+      };
+      window.addEventListener("message", function (event) {
+        if (event.source !== window.parent || !event.data || typeof event.data.type !== "string" || event.data.type.indexOf(PREFIX) !== 0) return;
+        host.inbox.push(JSON.stringify(event.data));
+      });
+      // 主循环里抛出的错误是 Error 对象，之后引擎就停了；字符串只有崩溃类的才是停了。
+      function engineError(error) {
+        var text = String(error && error.message || error);
+        if (typeof error !== "string" || /abort|RuntimeError|out of memory|out of bounds|unreachable/i.test(text)) host.post({ type: PREFIX + "state", v: 1, phase: "error", progress: 0, error: text });
+        else host.post({ type: PREFIX + "error", v: 1, code: "engine", message: text });
+      }
+      var canvas = document.getElementById("unity-canvas");
+      canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      canvas.addEventListener("pointerdown", function () { canvas.focus(); });
+
+      var script = document.createElement("script");
+      script.src = "Build/{{{ LOADER_FILENAME }}}";
+      script.onerror = function () { host.post({ type: PREFIX + "state", v: 1, phase: "error", progress: 0, error: "引擎文件下载失败" }); };
+      script.onload = function () {
+        createUnityInstance(canvas, {
+          dataUrl: "Build/{{{ DATA_FILENAME }}}",
+          frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+          codeUrl: "Build/{{{ CODE_FILENAME }}}",
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+          productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+          productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+          // 手机屏幕的像素太多，画满会掉帧。
+          devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+          autoSyncPersistentDataPath: true,
+          // 默认是 alert，会把整个页面停住。
+          showBanner: function (message, type) { if (type === "error") engineError(message); else console.warn(message); },
+          errorHandler: function (error) { engineError(error); return true; },
+          webglContextAttributes: { powerPreference: "high-performance" }
+        }, function (progress) {
+          host.post({ type: PREFIX + "loader", v: 1, progress: progress });
+        }).then(function (instance) {
+          window.unityInstance = instance;
+        }, function (message) {
+          host.post({ type: PREFIX + "state", v: 1, phase: "error", progress: 0, error: String(message) });
+        });
+      };
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+</html>

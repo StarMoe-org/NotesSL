@@ -49,6 +49,10 @@ namespace ReNotes
 		private static readonly string CriProvider = typeof(CriResourceProvider).FullName;
 
 		private static string[] roots = new string[0];
+
+		/// <summary>Other hosts than the version's own: the game's CDN answers no browser, a page needs a copy or a relay of it.</summary>
+		public static string[] AssetRoots { get; set; }
+
 		private static AsyncOperationHandle<IResourceLocator> catalog;
 		private static string catalogPath;
 		private static string shippedRoot;
@@ -58,9 +62,9 @@ namespace ReNotes
 		/// <summary>Once, after Addressables is initialized and before anything is loaded with it.</summary>
 		public static void Install()
 		{
-#if UNITY_ANDROID && !UNITY_EDITOR
-			// Files inside the APK cannot be opened as files, and these are encrypted: each is copied out when first needed.
-			string copies = Path.Combine(ReNotesPaths.AppData, "shipped");
+#if (UNITY_ANDROID || UNITY_WEBGL) && !UNITY_EDITOR
+			// Files inside the APK, or next to the page, cannot be opened as files, and these are encrypted: each is copied out when first needed.
+			string copies = Path.Combine(ReNotesWeb.Active ? ReNotesWeb.SessionFolder : ReNotesPaths.AppData, "shipped");
 			shippedRoot = Path.Combine(copies, Application.buildGUID) + "/";
 			if (Directory.Exists(copies))
 			{
@@ -79,7 +83,7 @@ namespace ReNotes
 
 		public static async UniTask LoadCatalogAsync(ReNotesMaster.Version version, bool download, Action<long> onBytes, CancellationToken ct)
 		{
-			roots = version.Cdn;
+			roots = AssetRoots ?? version.Cdn;
 			string path = CatalogPath(version);
 			if (!File.Exists(path))
 			{
@@ -288,7 +292,7 @@ namespace ReNotes
 		private static async UniTask CopyShippedAsync(string name, string path)
 		{
 			string source = Application.streamingAssetsPath + "/" + ShippedFolder + "/" + name;
-			// Only Android keeps them where a web request is needed; elsewhere the path itself is the file, and it is missing.
+			// Only Android and the browser keep them where a web request is needed; elsewhere the path itself is the file, and it is missing.
 			if (source == path || source.IndexOf("://", StringComparison.Ordinal) < 0) throw new FileNotFoundException("程序自带的文件不见了", path);
 			using UnityWebRequest request = UnityWebRequest.Get(source);
 			UnityWebRequestAsyncOperation op = request.SendWebRequest();

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<!-- 手机测试页：把 NotesSL 铺满屏幕，每 5 秒把帧率、内存、触摸延迟发回 serve.py（--reports）。只用于测试，由 serve.py 提供。 -->
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>NotesSL 手机测试</title><link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1220; color: #eef1f8; font: 15px/1.5 system-ui, sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+    #panel { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; padding: 16px max(16px, env(safe-area-inset-left)); background: rgba(14, 18, 32, .92); }
+    #panel[hidden], #turn[hidden] { display: none; }
+    form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; }
+    input, select, button { font: inherit; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #46506e; background: #1b2238; color: inherit; }
+    input[type=number] { width: 6.5em; } input[type=checkbox] { min-height: 0; width: 20px; height: 20px; vertical-align: middle; }
+    button.main { background: #4a6cf7; border-color: #4a6cf7; font-weight: 600; padding: 0 24px; }
+    #state, #turn { text-align: center; margin: 0; color: #b9c2d9; overflow-wrap: anywhere; }
+    #live { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); padding: 0 8px; font: 11px/16px ui-monospace, monospace; color: #cfd8ee; background: rgba(0, 0, 0, .5); pointer-events: none; }
+  </style>
+</head>
+<body>
+  <iframe id="stage" allow="autoplay; fullscreen; screen-wake-lock"></iframe>
+  <div id="live"></div>
+  <div id="panel">
+    <form id="form">
+      <label>歌曲 <input id="music" type="number" inputmode="numeric" value="100001"></label>
+      <select id="difficulty"><option>easy</option><option selected>normal</option><option>hard</option><option>expert</option></select>
+      <label>流速 <input id="speed" type="number" min="1" max="12" step="0.1" value="8" style="width:4.5em"></label>
+      <label><input id="auto" type="checkbox"> 自动演奏</label>
+      <button class="main">开始</button><button type="button" id="full">全屏</button>
+    </form>
+    <p id="state">载入中</p>
+    <p id="turn" hidden>请把手机横过来</p>
+  </div>
+  <button type="button" data-send="exit" hidden></button>
+  <script>
+    const $ = (id) => document.getElementById(id), stage = $("stage"), q = new URLSearchParams(location.search), session = Math.random().toString(36).slice(2, 8), born = performance.now();
+    for (const id of ["music", "difficulty", "speed"]) if (q.get(id)) $(id).value = q.get(id);
+    $("auto").checked = q.get("auto") === "1";
+    const send = (type, body) => stage.contentWindow.postMessage({ type: "notes-sl:" + type, ...body }, "*");
+    const play = () => { send("play", { music: Number($("music").value), difficulty: $("difficulty").value, auto: $("auto").checked, settings: { noteSpeed: Number($("speed").value) } }); if (phase === "ready") $("panel").hidden = true; else $("state").textContent = "准备好后自动开始"; };
+    window.messages = [];
+    let phase = "", engine = 0, news = [];
+    const m = { frames: [], sounds: [], downs: [], contexts: [], memories: [], trouble: [] };
+
+    // Unity asks no address over plain http but 127.0.0.1's. This page is on such an address, so the engine is told of files
+    // at one that does not exist, and the requests go to this server.
+    const HERE = "https://notes.invalid/";
+    // The page inside is ours too (same address): count its frames, sounds and memory, and let it ask this computer for the
+    // master data, which a phone may not reach itself.
+    const watch = (w) => {
+      if (w.__watched) return;
+      w.__watched = true;
+      const raf = w.requestAnimationFrame.bind(w), real = w.fetch.bind(w); let last = 0;
+      w.requestAnimationFrame = (f) => raf((t) => { const a = w.performance.now(); f(t); const b = w.performance.now(); if (t !== last) { m.frames.push([t, b - a]); last = t; } else m.frames[m.frames.length - 1][1] += b - a; });
+      w.document.addEventListener("load", (e) => {
+        if (!/\.loader\.js/.test(e.target.src || "")) return;
+        const make = w.createUnityInstance;
+        w.createUnityInstance = (canvas, config, progress) => make(canvas, { ...config, streamingAssetsUrl: HERE + "app/StreamingAssets" }, progress);
+      }, true);
+      w.fetch = (input, init) => { const url = String(input?.url || input), hit = url.startsWith(HERE) ? [HERE, "here"] : /^https:\/\/(raw\.githubusercontent\.com\/StarMoe-org\/moenotes-masterdata\/main|cdn\.jsdelivr\.net\/gh\/StarMoe-org\/moenotes-masterdata@main)\//.exec(url); return real(hit ? new URL((hit[1] === "here" ? "" : "master/") + url.slice(hit[0].length), location.href).href : input, init); };
+      for (const name of ["AudioContext", "webkitAudioContext"]) if (w[name]) w[name] = class extends w[name] { constructor(o) { super(o); m.contexts.push(this); } };
+      const start = w.AudioBufferSourceNode.prototype.start;
+      w.AudioBufferSourceNode.prototype.start = function (...a) { m.sounds.push(w.performance.now()); return start.apply(this, a); };
+      w.addEventListener("pointerdown", (e) => m.downs.push([e.timeStamp, w.performance.now()]), true);
+      for (const name of ["instantiate", "instantiateStreaming"]) { const make = w.WebAssembly[name]; w.WebAssembly[name] = async (...a) => { const r = await make.apply(w.WebAssembly, a); for (const x of Object.values((r.instance || r).exports || {})) if (x instanceof w.WebAssembly.Memory) m.memories.push(x); return r; }; }
+      const say = (kind) => (...a) => { if (m.trouble.length < 40) m.trouble.push(kind + " " + a.map((x) => String(x && x.stack || x)).join(" ").slice(0, 400)); };
+      for (const kind of ["error", "warn"]) { const old = w.console[kind].bind(w.console), tell = say(kind); w.console[kind] = (...a) => { tell(...a); old(...a); }; }
+      w.addEventListener("error", (e) => say("uncaught")(e.message));
+      w.addEventListener("unhandledrejection", (e) => say("rejected")(e.reason));
+    };
+    // Before its scripts run where possible, at the latest when they are loaded: the engine starts after that.
+    const early = setInterval(() => { try { const w = stage.contentWindow; if (w.location.pathname.includes("/app/") && w.document.head) { clearInterval(early); watch(w); } } catch { } }, 1);
+    stage.addEventListener("load", () => { clearInterval(early); watch(stage.contentWindow); if (q.get("play") === "1") play(); }, { once: true });
+
+    addEventListener("message", (e) => {
+      if (e.source !== stage.contentWindow || !String(e.data?.type).startsWith("notes-sl:")) return;
+      messages.push(e.data);
+      const { type, v, ...rest } = e.data, kind = type.slice(9);
+      if (kind === "loader") { engine = rest.progress; $("state").textContent = "引擎 " + Math.round(engine * 100) + "%"; return; }
+      if (kind === "state") {
+        if (rest.phase !== phase) news.push([kind, rest]);
+        phase = rest.phase;
+        $("state").textContent = [{ booting: "同步数据", ready: "可以开始", loading: "准备歌曲", playing: "演奏中", error: "启动失败" }[phase] || phase, Math.round(rest.progress * 100) + "%", rest.text, rest.error].filter(Boolean).join("  ");
+        $("panel").hidden = phase === "playing";
+      } else {
+        news.push([kind, rest]);
+        if (kind === "result") setTimeout(() => { $("state").textContent = `上一局 ${rest.finished ? "" : "（中途退出）"}分数 ${rest.score}，最大连击 ${rest.maxCombo}，P ${rest.judgements.perfect + rest.judgements.just} / G ${rest.judgements.great} / 好 ${rest.judgements.good} / 坏 ${rest.judgements.bad} / 漏 ${rest.judgements.miss}`; }, 50);
+        if (kind === "error") $("state").textContent = rest.message;
+      }
+    });
+    $("form").onsubmit = (e) => { e.preventDefault(); play(); };
+    document.querySelector("[data-send]").onclick = () => send("exit");
+    $("full").onclick = async () => { const d = document.documentElement; try { await (d.requestFullscreen || d.webkitRequestFullscreen).call(d); await screen.orientation?.lock?.("landscape"); } catch { $("state").textContent = "这个浏览器不能全屏，可以“添加到主屏幕”后打开"; } };
+    const turn = () => { $("turn").hidden = innerWidth > innerHeight; };
+    addEventListener("resize", turn); turn();
+
+    const about = () => {
+      const g = document.createElement("canvas").getContext("webgl2"), info = g?.getExtension("WEBGL_debug_renderer_info");
+      const facts = { ua: navigator.userAgent, screen: [screen.width, screen.height, devicePixelRatio], cores: navigator.hardwareConcurrency, memoryGb: navigator.deviceMemory, gpu: g ? g.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : g.RENDERER) : "no WebGL 2", astc: !!g?.getExtension("WEBGL_compressed_texture_astc") };
+      g?.getExtension("WEBGL_lose_context")?.loseContext();
+      // A page the browser threw away comes back by itself, without having said goodbye.
+      const before = sessionStorage.getItem("running"); if (before) facts.lostWhile = before;
+      return facts;
+    };
+    const middle = (a) => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null, one = (x) => x === null ? null : Math.round(x * 10) / 10;
+    let first = about();
+    const report = (last) => {
+      const f = m.frames.splice(0), gaps = f.slice(1).map((x, i) => x[0] - f[i][0]), c = m.contexts[0];
+      const delays = m.downs.splice(0).map(([at, seen]) => { const s = m.sounds.find((x) => x >= seen && x - at < 200); return s ? s - at : null; }).filter((x) => x !== null);
+      if (m.sounds.length > 200) m.sounds.splice(0, m.sounds.length - 50);
+      const body = { session, at: Math.round((performance.now() - born) / 100) / 10, phase: phase || "engine " + Math.round(engine * 100), size: [innerWidth, innerHeight], fps: gaps.length ? one(gaps.length * 1000 / (f.at(-1)[0] - f[0][0])) : 0, worstMs: one(Math.max(0, ...gaps)), slowFrames: gaps.filter((x) => x > 34).length,
+        workMs: one(middle(f.map((x) => x[1]))), wasmMb: m.memories.length ? Math.round(Math.max(...m.memories.map((x) => x.buffer.byteLength)) / 1048576) : 0, audio: c ? [c.state, c.sampleRate, one((c.baseLatency || 0) * 1000), one((c.outputLatency || 0) * 1000)] : null, touchToSoundMs: delays.length ? [delays.length, one(middle(delays)), one(Math.max(...delays))] : null,
+        news: news.splice(0), trouble: m.trouble.splice(0, 12), ...(first ? { about: first } : {}), ...(last ? { last } : {}) };
+      first = null;
+      sessionStorage.setItem("running", last ? "" : `${session} ${body.phase} ${body.at}s ${body.wasmMb}MB`);
+      $("live").textContent = `${body.fps} fps  ${body.wasmMb} MB${body.touchToSoundMs ? "  触摸 " + body.touchToSoundMs[1] + " ms" : ""}`;
+      const text = JSON.stringify(body);
+      if (last) navigator.sendBeacon?.("report", text); else fetch("report", { method: "POST", body: text }).catch(() => { });
+    };
+    setInterval(() => report(), 5000); setTimeout(() => report(), 300);
+    addEventListener("pagehide", () => report("closed"));
+    document.addEventListener("visibilitychange", () => news.push([document.hidden ? "hidden" : "shown", {}]));
+    stage.src = "app/index.html?assets=" + encodeURIComponent(HERE + "cdn") + "&charts=" + encodeURIComponent(HERE + "site");
+  </script>
+</body>
+</html>

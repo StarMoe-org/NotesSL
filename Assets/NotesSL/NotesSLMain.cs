@@ -29,17 +29,23 @@ using Live2DAnimation;
 using ReNotes;
 using UnityEngine;
 using UnityEngine.InputSystem.EnhancedTouch;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using Front = NotesSL.NSWeb;
+#else
+using Front = NotesSL.NSBootDashboard;
+#endif
 
 namespace NotesSL
 {
 	/// <summary>
 	/// The app's first scene runs this in place of the game's AppMain. It starts the same managers in the same order, without
 	/// what a player of songs has no use for (login, shop, ads, trackers, notifications, anti-cheat), and opens the start
-	/// screen (<see cref="NSBootDashboard"/>) where the game would open its title.
+	/// screen (<see cref="NSBootDashboard"/>) where the game would open its title. In the browser the page around it takes the
+	/// start screen's place (NSWeb).
 	/// </summary>
 	public sealed class NotesSLMain : GameMain
 	{
-		private NSBootDashboard dashboard;
+		private Front dashboard;
 
 		protected override async UniTask OnStart(CancellationToken token)
 		{
@@ -49,7 +55,7 @@ namespace NotesSL
 			UnityEngine.Debug.developerConsoleVisible = false;
 			// In a development build three fingers on the screen open URP's debug menu, which playing does all the time.
 			UnityEngine.Rendering.DebugManager.instance.enableRuntimeUI = false;
-			dashboard = NSBootDashboard.Create();
+			dashboard = Front.Create();
 			try
 			{
 				BootManagers();

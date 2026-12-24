@@ -15,6 +15,7 @@ public static class ReNotesGlslSetup
 		Use(BuildTarget.Android, GraphicsDeviceType.OpenGLES3);
 		Use(BuildTarget.StandaloneWindows64, GraphicsDeviceType.OpenGLCore);
 		Use(BuildTarget.StandaloneLinux64, GraphicsDeviceType.OpenGLCore);
+		Use(BuildTarget.WebGL, GraphicsDeviceType.OpenGLES3);
 		GraphicsSettings.useScriptableRenderPipelineBatching = false;
 	}
 

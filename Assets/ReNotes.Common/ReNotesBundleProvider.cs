@@ -124,7 +124,8 @@ namespace ReNotes
 				stream = ReNotesBundlePatcher.Open(name, new FileInfo(path).Length, () => ReNotesCdn.ReadPlain(path, remote)) ?? ReNotesCdn.OpenPlain(path, remote);
 			});
 			AssetBundleCreateRequest request;
-			if (stream is FileStream file)
+			// The browser build reads the session's copy through the stream.
+			if (!ReNotesWeb.Active && stream is FileStream file)
 			{
 				string from = file.Name;
 				file.Dispose();

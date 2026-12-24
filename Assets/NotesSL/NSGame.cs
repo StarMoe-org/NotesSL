@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using App;
 using App.Config;
@@ -27,6 +28,10 @@ namespace NotesSL
 			SingletonBase<MasterLoader>.Instance, SingletonBase<Common.Master.MasterLoader>.Instance
 		};
 
+		/// <summary>The tables the loaders read: each keeps its own in a field of type Master…Box, named as the table is.</summary>
+		private static HashSet<string> MasterTables => new HashSet<string>(MasterLoaders.SelectMany(l => l.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic))
+			.Select(f => f.FieldType.Name).Where(n => n.StartsWith("Master") && n.EndsWith("Box")).Select(n => n.Substring(0, n.Length - 3)));
+
 		public static readonly string[] Steps = { "版本", "主数据", "资源目录", "载入" };
 
 		/// <summary>Everything is loaded: songs can be listed and played.</summary>
@@ -45,28 +50,28 @@ namespace NotesSL
 		/// Syncs with GitHub and the CDN and loads what came; without a network, what the last sync left. Null when online,
 		/// otherwise why not.
 		/// </summary>
-		public static async UniTask<string> SyncAsync(ReNotesLauncher launcher, CancellationToken ct)
+		public static UniTask<string> SyncAsync(ReNotesLauncher launcher, CancellationToken ct) => SyncAsync((step, progress, text) =>
 		{
-			void At(int step, string text)
-			{
-				launcher.Step = step;
-				launcher.Progress = 0f;
-				launcher.Status = text;
-			}
+			launcher.Step = step;
+			launcher.Progress = progress;
+			launcher.Status = text;
+		}, ct);
+
+		/// <param name="say">Step of <see cref="Steps"/>, 0..1 within it, and a line for the user.</param>
+		public static async UniTask<string> SyncAsync(Action<int, float, string> say, CancellationToken ct)
+		{
+			void At(int step, string text) => say(step, 0f, text);
 			string offline = null;
 			ReNotesHttp.Offline = false;
+			ReNotesMaster.Wanted = MasterTables;
 			try
 			{
 				At(0, "查询数据版本");
 				ReNotesMaster.Version version = await ReNotesMaster.FetchVersionAsync(ReNotesMaster.LoadLast() != null ? OfflineAfterSeconds : 0f, ct);
 				At(1, "下载主数据");
-				await ReNotesMaster.SyncAsync(version, (done, total) =>
-				{
-					launcher.Status = $"下载主数据 {done}/{total}";
-					launcher.Progress = (float)done / Mathf.Max(1, total);
-				}, ct);
+				await ReNotesMaster.SyncAsync(version, (done, total) => say(1, (float)done / Mathf.Max(1, total), $"下载主数据 {done}/{total}"), ct);
 				At(2, "下载资源目录");
-				await ReNotesCdn.LoadCatalogAsync(version, true, bytes => launcher.Status = $"下载资源目录 {bytes / 1048576f:0.0} MB", ct);
+				await ReNotesCdn.LoadCatalogAsync(version, true, bytes => say(2, 0f, $"下载资源目录 {bytes / 1048576f:0.0} MB"), ct);
 			}
 			catch (Exception ex) when (!(ex is OperationCanceledException))
 			{

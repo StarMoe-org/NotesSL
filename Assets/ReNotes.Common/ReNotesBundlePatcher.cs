@@ -13,6 +13,9 @@ namespace ReNotes
 	/// 1. SerializedFile targetPlatform Android=13 -> Win64=19 / Linux64=24;
 	/// 2. GLES3x programs (platform 9) of every Shader -> OpenGLCore (platform 15, GLSL #version 430);
 	/// 3. ASTC textures -> BC7, which desktop GPUs can sample.
+	/// In the browser (WebGL 2 is GLES 3) shaders and textures stay as they are (Unity unpacks ASTC itself where the GPU cannot
+	/// read it), but the data streamed from the bundle's .resS moves into the objects: Unity's web player does not read a .resS,
+	/// the texture stays empty and later loads never finish.
 	/// The copy is made once per downloaded file and kept on disk (<see cref="ReNotesPaths.Patched"/>). On Android and in the
 	/// editor nothing is converted. Ported from ReSekai's ReSekaiBundlePatcher; the layouts read here (UnityFS 8,
 	/// SerializedFile 22, the shader blob's entry table) are the same in Unity 6000.3.
@@ -21,6 +24,8 @@ namespace ReNotes
 	{
 		private const uint ShaderPlatformGLES3x = 9u;
 		private const uint ShaderPlatformOpenGLCore = 15u;
+		/// <summary>BuildTarget.WebGL.</summary>
+		private const int WebGL = 20;
 
 		/// <summary>Raise when the conversion changes: older copies are made again.</summary>
 		public const int PatchVersion = 1;
@@ -31,6 +36,8 @@ namespace ReNotes
 			19;
 #elif UNITY_STANDALONE_LINUX && !UNITY_EDITOR
 			24;
+#elif UNITY_WEBGL && !UNITY_EDITOR
+			WebGL;
 #else
 			-1;
 #endif
@@ -109,7 +116,7 @@ namespace ReNotes
 			lock (preparing)
 			{
 				if (preparing.TryGetValue(path, out Task running)) return running;
-				Task task = Task.Run(() =>
+				Task task = ReNotesWeb.Start(() =>
 				{
 					try
 					{
@@ -125,7 +132,7 @@ namespace ReNotes
 						lock (preparing) preparing.Remove(path);
 					}
 				});
-				preparing[path] = task;
+				if (!task.IsCompleted) preparing[path] = task;
 				return task;
 			}
 		}
@@ -333,7 +340,8 @@ namespace ReNotes
 				CopyFromBlocks(blocks, blkStarts, pFirst, pLast, node.Offset, probeBuf, 0, probeBuf.Length);
 
 				// Quick check: does this SerializedFile contain shaders or textures that need a change?
-				bool needsObjectPatch = SerializedFileContainsClassId(probeBuf, 48) || SerializedFileContainsClassId(probeBuf, 28)
+				bool needsObjectPatch = targetPlatform == WebGL ? Array.Exists(nodes, IsStreamNode)
+					: SerializedFileContainsClassId(probeBuf, 48) || SerializedFileContainsClassId(probeBuf, 28)
 					|| SerializedFileContainsClassId(probeBuf, 89) || SerializedFileContainsClassId(probeBuf, 187);
 
 				if (needsObjectPatch)
@@ -357,6 +365,8 @@ namespace ReNotes
 							continue;
 						}
 					}
+					// Loading it with its .resS would hang the page.
+					if (targetPlatform == WebGL) throw new InvalidDataException("cannot move the streamed data of " + node.Path);
 				}
 
 				// Fast path (no shaders or shader patch unnecessary): only patch 4-byte targetPlatform in header block
@@ -370,6 +380,13 @@ namespace ReNotes
 			if (!anyPatched)
 			{
 				return src;
+			}
+
+			if (targetPlatform == WebGL && Array.Exists(nodes, IsStreamNode))
+			{
+				foreach (NodeEntry node in Array.FindAll(nodes, IsStreamNode)) ReplaceNode(src, blocks, nodes, node.Path, Array.Empty<byte>());
+				nodes = Array.FindAll(nodes, n => !IsStreamNode(n));
+				nodeCount = nodes.Length;
 			}
 
 			// Rebuild uncompressed BlocksInfo with updated sizes/flags/nodes
@@ -520,6 +537,8 @@ namespace ReNotes
 			public int TableOffset; // offset of byteStart in cab header
 		}
 
+		private static bool IsStreamNode(NodeEntry node) => node.Path.EndsWith(".resS", StringComparison.Ordinal);
+
 		private static byte[] ReadNode(byte[] src, List<BlockEntry> blocks, NodeEntry[] nodes, string path)
 		{
 			int index = Array.FindIndex(nodes, n => n.Path == path);
@@ -648,7 +667,7 @@ namespace ReNotes
 			{
 				int srcOff = (int)((long)dataOffset + objects[oi].ByteStart);
 				int srcLen = (int)objects[oi].ByteSize;
-				if (objects[oi].ClassId == 48)
+				if (targetPlatform != WebGL && objects[oi].ClassId == 48)
 				{
 					byte[] patchedShader = PatchShaderObject(cab, srcOff, srcLen, shaderTree, out bool sPatched);
 					if (sPatched)
@@ -660,7 +679,11 @@ namespace ReNotes
 				}
 				byte[] copy = new byte[srcLen];
 				Buffer.BlockCopy(cab, srcOff, copy, 0, srcLen);
-				if (IsTextureClass(objects[oi].ClassId))
+				if (targetPlatform == WebGL)
+				{
+					copy = textures.Inline(copy, typeTrees[objects[oi].TypeIndex]);
+				}
+				else if (IsTextureClass(objects[oi].ClassId))
 				{
 					byte[] converted = textures.Convert(copy, typeTrees[objects[oi].TypeIndex]);
 					if (converted != null)

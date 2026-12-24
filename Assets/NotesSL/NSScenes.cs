@@ -6,6 +6,11 @@ using Fwk.GameLoop;
 using Fwk.Generic;
 using Fwk.Transition;
 using Fwk.UI;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using Front = NotesSL.NSWeb;
+#else
+using Front = NotesSL.NSBootDashboard;
+#endif
 
 namespace NotesSL
 {
@@ -41,14 +46,14 @@ namespace NotesSL
 				SingletonBehaviour<UIManager>.Instance.UseUICamera();
 				SingletonBehaviour<CameraManager>.Instance.MainCamera.Activate();
 				SingletonBehaviour<TransitionManager>.Instance.FadeIn();
-				NSBootDashboard.Instance.Open();
+				Front.Instance.Open();
 				return UniTask.CompletedTask;
 			}
 
 			/// <summary>As the game leaves its home for a live: to black, then the loading screen with its song tips and progress.</summary>
 			public override async UniTask OnExit(CancellationToken token)
 			{
-				NSBootDashboard.Instance.Close();
+				Front.Instance.Close();
 				TransitionManager transition = SingletonBehaviour<TransitionManager>.Instance;
 				transition.FadeOutBlack();
 				while (!transition.IsFadeOutFinished()) await UniTask.Yield(token);
