@@ -1,0 +1,19 @@
+{
+    "name": "App.LiveLogic.Score.Runtime",
+    "rootNamespace": "",
+    "references": [
+        "App.LiveBase",
+        "FTLiveSimulator.MusicScore",
+        "FTLiveSimulator.Runtime",
+        "LiveLogger"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

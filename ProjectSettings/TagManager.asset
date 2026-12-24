@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!78 &1
+TagManager:
+  serializedVersion: 3
+  tags:
+  - SceneCamera
+  - SceneRoot
+  - AdditionalDecoration
+  - AdditionalEffect
+  - EntryPoint
+  - FxTemporaire
+  layers:
+  - Default
+  - TransparentFX
+  - Ignore Raycast
+  - 
+  - Water
+  - UI
+  - Camera1
+  - Camera2
+  - Camera3
+  - Camera4
+  - Camera5
+  - Adv
+  - AdvBack
+  - AdvFront
+  - GachaAnimation
+  - HomeView
+  - AdvVideoAndStill
+  - 
+  - 
+  - 
+  - Live
+  - LiveEffect
+  - LiveMask
+  - LiveEffect2
+  - LiveBackground
+  - LiveGame
+  - LiveUIFront
+  - LiveUIBack
+  - ComboAnim
+  - RenderTextureEffect
+  - FriendInvitationShareTextureRenderer
+  - 
+  m_SortingLayers:
+  - name: UIBlurBelow
+    uniqueID: 2878557205
+  - name: Default
+    uniqueID: 0
+  - name: UIBlurAbove
+    uniqueID: 3214586461
+  m_RenderingLayers:
+  - Default
+  - Test Layer 2
+  - Test Layer 3
+  - Test Layer 4
+  - Test Layer 5
+  - 
+  - 
+  - 

@@ -1,0 +1,17 @@
+{
+    "name": "App.Options",
+    "rootNamespace": "",
+    "references": [
+        "App.LiveBase",
+        "Fwk"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

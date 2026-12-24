@@ -1,0 +1,31 @@
+namespace App.Master
+{
+	public enum LiveHapticType
+	{
+		None,
+		NormalBad,
+		NormalGood,
+		NormalGreat,
+		NormalPerfect,
+		NormalJust,
+		FlickBad,
+		FlickGood,
+		FlickGreat,
+		FlickPerfect,
+		FlickJust,
+		TraceBad,
+		TraceGood,
+		TraceGreat,
+		TracePerfect,
+		TraceJust,
+		SlideComboBad,
+		SlideComboGood,
+		SlideComboGreat,
+		SlideComboPerfect,
+		SlideComboJust,
+		InVain,
+		BeginLong,
+		LuckSuperHit,
+		LuckCritical
+	}
+}

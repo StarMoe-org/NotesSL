@@ -1,0 +1,16 @@
+{
+    "name": "Live2D.CubismMotionSyncPlugin",
+    "rootNamespace": "",
+    "references": [
+        "Live2D.Cubism"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

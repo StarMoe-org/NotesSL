@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c3ab74580a5fb053db93f7872ac2b0f, type: 3}
+  m_Name: LiveBackgroundTimelineAsset
+  m_EditorClassIdentifier: 
+  _lowPlayableDirectorPrefab: {fileID: -8402152395216786445, guid: 303e55899613e620174aa78f0d576bd0, type: 3}
+  _midPlayableDirectorPrefab: {fileID: -4909991616948658695, guid: 5892a76859ed86bebc482bb60d8ef9ba, type: 3}
+  _hightPlayableDirectorPrefab: {fileID: -1481019560726319938, guid: 9b52682e00c20d38e096f36297427b77, type: 3}

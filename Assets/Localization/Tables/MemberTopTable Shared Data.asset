@@ -1,0 +1,655 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b11a58205ec3474ca216360e9fa74a8, type: 3}
+  m_Name: MemberTopTable Shared Data
+  m_EditorClassIdentifier: 
+  m_TableCollectionName: MemberTopTable
+  m_TableCollectionNameGuidString: 0890948b0c2a74b82b64290c87d81415
+  m_Entries:
+  - m_Id: 32667731217739776
+    m_Key: SP_GekisouBonus
+    m_Metadata:
+      m_Items: []
+  - m_Id: 32667763283193856
+    m_Key: SP_Lastspurt
+    m_Metadata:
+      m_Items: []
+  - m_Id: 40319623003500544
+    m_Key: Fesresult_subtitle_gekisou
+    m_Metadata:
+      m_Items: []
+  m_Metadata:
+    m_Items:
+    - rid: 5615445097014886524
+    - rid: 3460671772582215802
+  m_KeyGenerator:
+    rid: 5520630793833283705
+  references:
+    version: 2
+    RefIds:
+    - rid: 3460671772582215802
+      type: {class: AssetTypeMetadata, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries:
+        - m_KeyId: 1647304704
+          m_TableCodes:
+          - en
+        m_TypeString: UnityEngine.Sprite, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+    - rid: 5520630793833283705
+      type: {class: DistributedUIDGenerator, ns: UnityEngine.Localization.Tables, asm: Unity.Localization}
+      data:
+        m_CustomEpoch: 1779426044479
+    - rid: 5615445097014886524
+      type: {class: AssetTypeMetadata, ns: UnityEngine.Localization.Metadata, asm: Unity.Localization}
+      data:
+        m_Entries:
+        - m_KeyId: 1647304704
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 6693052416
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 11629748224
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 16641941504
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 21968707584
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 26985095168
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 31988899840
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32647312536367104
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+          - ja
+        - m_KeyId: 32648368121049088
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32648368146214912
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32648368154603520
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32648368162992128
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32648368179769344
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32654310329937920
+          m_TableCodes:
+          - ja
+          - en
+          - ko
+          - zh-CN
+          - zh-TW
+        - m_KeyId: 32657605215776768
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32658442029756416
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32658442046533632
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32658442063310848
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32658442210111488
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32658442256248832
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32658442310774784
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32658442403049472
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663989873405952
+          m_TableCodes:
+          - ja
+          - en
+          - zh-TW
+          - ko
+          - zh-CN
+        - m_KeyId: 32663989898571776
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663989915348992
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663989932126208
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663989944709120
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663989953097728
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663989969874944
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663990108286976
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663990129258496
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663990187978752
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663990322196480
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663990343168000
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32663990376722432
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667722397118464
+          m_TableCodes:
+          - ja
+          - en
+          - ko
+          - zh-TW
+          - zh-CN
+        - m_KeyId: 32667731217739776
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667763283193856
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667795201847296
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667827099529216
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667869726240768
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667908699713536
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667947941621760
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32667972251807744
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32668002262052864
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32668041403297792
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32668081404375040
+          m_TableCodes:
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32668105966219264
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 32668146382532608
+          m_TableCodes:
+          - ja
+          - zh-CN
+          - zh-TW
+        - m_KeyId: 32712860112646144
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 34537105595691008
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 34537106346471424
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 34537106354860032
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 34537106359054336
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 34537106363248640
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 34537106371637248
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 34537106375831552
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 37403294499991552
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 37403295535984640
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 37403295544373248
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 37403295653425152
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 37403295661813760
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 37423420536385536
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598307656986624
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309171130368
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309187907584
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309204684800
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309221462016
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309234044928
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309250822144
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309259210752
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309263405056
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309267599360
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309275987968
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309288570880
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309296959488
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309305348096
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309313736704
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39598309317931008
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 39599600463114240
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 40319623003500544
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 41696863532478464
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 54742183627583488
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 54742183988293632
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 65616445636734976
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 65616446387515392
+          m_TableCodes:
+          - ja
+          - en
+          - zh-CN
+          - zh-TW
+          - ko
+        - m_KeyId: 65616446404292608
+          m_TableCodes:
+          - ja
+          - en
+          - zh-TW
+          - ko
+          - zh-CN
+        m_TypeString: UnityEngine.Texture2D, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null

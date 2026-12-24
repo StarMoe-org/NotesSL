@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9352faf1f6f96386f39da7019c55ba5, type: 3}
+  m_Name: SoundVolumeSettings
+  m_EditorClassIdentifier: 
+  _collection:
+  - CategoryName: Bgm
+    DefaultVolume: 0.7
+  - CategoryName: Se
+    DefaultVolume: 1
+  - CategoryName: Voice
+    DefaultVolume: 1
+  - CategoryName: LiveBgm
+    DefaultVolume: 1
+  - CategoryName: LiveSe
+    DefaultVolume: 1
+  - CategoryName: LiveNotesSe
+    DefaultVolume: 1
+  - CategoryName: LiveVoice
+    DefaultVolume: 1

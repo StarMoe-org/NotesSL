@@ -1,0 +1,19 @@
+{
+    "name": "CriMw.CriWare.Assets.Addressables.Runtime",
+    "rootNamespace": "",
+    "references": [
+        "CriMw.CriWare.Assets.Runtime",
+        "CriMw.CriWare.Runtime",
+        "Unity.Addressables",
+        "Unity.ResourceManager"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

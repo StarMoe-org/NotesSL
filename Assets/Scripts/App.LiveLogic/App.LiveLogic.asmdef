@@ -1,0 +1,23 @@
+{
+    "name": "App.LiveLogic",
+    "rootNamespace": "",
+    "references": [
+        "App.LiveBase",
+        "App.LiveLogic.Gekisou",
+        "App.LiveLogic.Score.Runtime",
+        "App.LiveLogic.Skill",
+        "FTLiveSimulator.MusicScore",
+        "FTLiveSimulator.Runtime",
+        "Fwk",
+        "LiveLogger"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

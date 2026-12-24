@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 304ae23c4d2a916d9ed5293220dde5f7, type: 3}
+  m_Name: UIRendererFeature
+  m_EditorClassIdentifier: 
+  m_Active: 1
+  _layerMask:
+    serializedVersion: 2
+    m_Bits: 32
+  _blurIterations: 3
+  _blurOffset: 1
+  _blurDownsample: 1
+  _blurBlendRateMax: 0.3
+  _dualKawaseBlurShader: {fileID: 4800000, guid: 1f9d28259859de31cc0b4d890605f3c6, type: 3}

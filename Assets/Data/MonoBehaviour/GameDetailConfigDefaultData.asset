@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 624f70bcf407c5469837644ab6bf9d82, type: 3}
+  m_Name: GameDetailConfigDefaultData
+  m_EditorClassIdentifier: 
+  _bestQualityMode:
+    <ResolutionBaseLengthMax>k__BackingField: 1920
+    <DecorationMode>k__BackingField: 1
+    <EffectMode>k__BackingField: 1
+    <CameraAntialiasingMode>k__BackingField: 0
+  _highQualityMode:
+    <ResolutionBaseLengthMax>k__BackingField: 1920
+    <DecorationMode>k__BackingField: 1
+    <EffectMode>k__BackingField: 1
+    <CameraAntialiasingMode>k__BackingField: 0
+  _middleQualityMode:
+    <ResolutionBaseLengthMax>k__BackingField: 1440
+    <DecorationMode>k__BackingField: 1
+    <EffectMode>k__BackingField: 1
+    <CameraAntialiasingMode>k__BackingField: 0
+  _lowQualityMode:
+    <ResolutionBaseLengthMax>k__BackingField: 1024
+    <DecorationMode>k__BackingField: 0
+    <EffectMode>k__BackingField: 0
+    <CameraAntialiasingMode>k__BackingField: 0
+  _worstQualityMode:
+    <ResolutionBaseLengthMax>k__BackingField: 1024
+    <DecorationMode>k__BackingField: 0
+    <EffectMode>k__BackingField: 0
+    <CameraAntialiasingMode>k__BackingField: 0

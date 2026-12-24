@@ -1,0 +1,21 @@
+{
+    "name": "Live2DAnimaton",
+    "rootNamespace": "",
+    "references": [
+        "CriMw.CriWare.Adxlipsync.Runtime",
+        "CriMw.CriWare.Runtime",
+        "Fwk",
+        "Live2D.Cubism",
+        "Live2D.CubismMotionSyncPlugin",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

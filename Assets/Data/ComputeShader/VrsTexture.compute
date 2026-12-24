@@ -1,0 +1,13 @@
+// ReNotes：ComputeShader 占位，仅保留内核名。
+#pragma kernel TextureCopy
+#pragma kernel TextureReduce
+
+[numthreads(1, 1, 1)]
+void TextureCopy(uint3 id : SV_DispatchThreadID)
+{
+}
+
+[numthreads(1, 1, 1)]
+void TextureReduce(uint3 id : SV_DispatchThreadID)
+{
+}

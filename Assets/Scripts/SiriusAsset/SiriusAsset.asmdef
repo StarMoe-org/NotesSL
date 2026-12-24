@@ -1,0 +1,25 @@
+{
+    "name": "SiriusAsset",
+    "rootNamespace": "",
+    "references": [
+        "CriMw.CriWare.Assets.Runtime",
+        "CriMw.CriWare.Runtime",
+        "DOTween",
+        "Fwk",
+        "NaughtyAttributes.Core",
+        "SiriusAsset.Master",
+        "UniTask",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.Timeline",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

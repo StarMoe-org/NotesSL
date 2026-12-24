@@ -1,0 +1,17 @@
+{
+    "name": "App.LiveBase",
+    "rootNamespace": "",
+    "references": [
+        "FTLiveSimulator.MusicScore",
+        "FTLiveSimulator.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

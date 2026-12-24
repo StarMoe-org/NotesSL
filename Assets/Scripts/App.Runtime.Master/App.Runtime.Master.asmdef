@@ -1,0 +1,27 @@
+{
+    "name": "App.Runtime.Master",
+    "rootNamespace": "",
+    "references": [
+        "App.CardParameter",
+        "App.LiveBase",
+        "App.LiveLogic",
+        "App.LiveLogic.Skill",
+        "App.Options",
+        "App.SkillDescription",
+        "FTLiveSimulator.MusicScore",
+        "FTLiveSimulator.Runtime",
+        "Fwk",
+        "SiriusAsset.Master",
+        "UniTask",
+        "ZString"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

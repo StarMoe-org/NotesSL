@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &2410764934192470675
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6561984767277381023}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4253c7915ce83f32e3a320c2472e468f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _sortingGroup: {fileID: 2229804927646223971}
+  _gekisouEffectObject: {fileID: 0}
+  _gekisouEffectParticleSystem: {fileID: 0}
+  _pauseTargetAnimators: []
+  _pauseTargetParticleSystems: []
+  _pauseTargetLoopAnimations: []
+  _viewProgress: 0
+  _laneCenter: 0
+  _noteId: -1
+  _maxWidth: 0
+  _maxViewWidth: 0
+  _noteOneUnitWidth: 0
+  _mainSpriteRenderer: {fileID: 0}
+  _markSpriteRenderer: {fileID: 0}
+  _leftSpriteRenderer: {fileID: 0}
+  _rightSpriteRenderer: {fileID: 0}
+  _parts: []
+  _tiltThresholds: []
+--- !u!1 &6561984767277381023
+GameObject:
+  serializedVersion: 6
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Component:
+  - component: {fileID: -4971613251145824320}
+  - component: {fileID: 2410764934192470675}
+  - component: {fileID: 2229804927646223971}
+  m_Layer: 25
+  m_Name: none_note_view
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!210 &2229804927646223971
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6561984767277381023}
+  m_Enabled: 1
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
+--- !u!4 &-4971613251145824320
+Transform:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6561984767277381023}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: -0, z: -0}

@@ -1,0 +1,103 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!200 &20000000
+ShaderVariantCollection:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: ShaderVariants
+  m_Shaders:
+  - first: {fileID: 10753, guid: 0000000000000000f000000000000000, type: 0}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 10770, guid: 0000000000000000f000000000000000, type: 0}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+      - keywords: UNITY_UI_ALPHACLIP
+        passType: 0
+      - keywords: UNITY_UI_CLIP_RECT
+        passType: 0
+  - first: {fileID: 4800000, guid: 1c597682d76e2dfe2eae3eb32523c5fe, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: 00b2c357d12a578b3cd27c9ef9a68f2d, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: 0406db5a14f94604a8c57ccfbc9f3b46, type: 3}
+    second:
+      variants:
+      - keywords: _SURFACE_TYPE_TRANSPARENT
+        passType: 0
+  - first: {fileID: 4800000, guid: b7839dad95683814aa64166edc107ae2, type: 3}
+    second:
+      variants:
+      - keywords: EVALUATE_SH_VERTEX _ADDITIONAL_LIGHTS_VERTEX
+        passType: 13
+      - keywords: EVALUATE_SH_VERTEX _ADDITIONAL_LIGHTS_VERTEX _SURFACE_TYPE_TRANSPARENT
+        passType: 13
+  - first: {fileID: 4800000, guid: 4aaaf8fb91fd822cfea72fe52b6abaf0, type: 3}
+    second:
+      variants: []
+  - first: {fileID: 4800000, guid: f2ef7f568ddc356b83ff0f9605d80f8e, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+      - keywords: OUTLINE_ON
+        passType: 0
+      - keywords: UNDERLAY_ON
+        passType: 0
+      - keywords: UNITY_UI_CLIP_RECT
+        passType: 0
+  - first: {fileID: 4800000, guid: 7a2607e27ec36e4450320e92421cbe9b, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 13
+      - keywords: CUBISM_MASK_ON
+        passType: 13
+  - first: {fileID: 4800000, guid: cee7d1bdd15a0db0addb581ac9f2abc5, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: bb4eff68e6ca2990ab09de89b415c46a, type: 3}
+    second:
+      variants: []
+  - first: {fileID: 4800000, guid: d94d78eca1c5471dfe5eb142201ee89b, type: 3}
+    second:
+      variants:
+      - keywords: CRI_APPLY_TARGET_ALPHA CRI_LINEAR_COLORSPACE
+        passType: 0
+  - first: {fileID: 4800000, guid: 3a1f481f8587c26da0ece3da19c5c559, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: 6237b855194ccd7f63efff44c8798b58, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: 91b15bb1d81a6c29d54958782b9a0879, type: 3}
+    second:
+      variants:
+      - keywords: 
+        passType: 0
+  - first: {fileID: 4800000, guid: 35dcfe58e964e4c3b840211d4513a140, type: 3}
+    second:
+      variants:
+      - keywords: SOFTMASK_SIMPLE UNITY_UI_CLIP_RECT
+        passType: 0
+  - first: {fileID: 4800000, guid: 51a0c22a1d1c07110c8bbb3e99e92919, type: 3}
+    second:
+      variants: []

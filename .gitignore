@@ -1,0 +1,15 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/.vs/
+/.idea/
+/.renotes/
+/.cpp2cs/
+/Build/
+/*.csproj
+/*.sln
+/*.slnx
+*.user
+*.apk

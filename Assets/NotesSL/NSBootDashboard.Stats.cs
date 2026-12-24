@@ -1,0 +1,1451 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using App.LiveBase;
+using App.Master;
+using FTLiveSimulator;
+using Fwk.Generic;
+using ReNotes;
+using UnityEngine;
+using EventType = UnityEngine.EventType;
+using G = ReNotes.ReNotesGui;
+
+namespace NotesSL
+{
+	/// <summary>
+	/// The 统计 tab: the plays kept by NSStats, overall (the 全部 row) and per song and difficulty, with how early or late the
+	/// notes were pressed (NSTiming): the spread of the offsets, each play's mean with its 95% confidence interval, and where
+	/// in the song the offsets fall.
+	/// </summary>
+	public sealed partial class NSBootDashboard
+	{
+		private const float StatsRowHeight = 58f;
+
+		/// <summary>Plays whose notes the offset charts pool.</summary>
+		private const int StatsPooledPlays = 10;
+
+		/// <summary>Plays in the per-play charts.</summary>
+		private const int StatsTrendPlays = 30;
+
+		/// <summary>
+		/// The marks of the judgments (PERFECT, GREAT, GOOD, BAD, MISS) on a light and on a dark ground, here and on the share
+		/// card: PERFECT, nearly all of the notes, in the offset charts' one pale violet; the others in the game's own colours,
+		/// deeper on the light ground.
+		/// </summary>
+		private static readonly Color[] MarksLight = { G.Hex(0xAFB5F3), G.Hex(0xCF7BE6), G.Hex(0x3FA9E6), G.Hex(0x34BE88), G.Hex(0x8D8BA3) };
+		private static readonly Color[] MarksDark = { G.Hex(0x9BA2EE), G.Hex(0xEE99FF), G.Hex(0x77CCFF), G.Hex(0x77FFBB), G.Hex(0xC9C8DA) };
+
+		/// <summary>The same violet for thin strokes (the mean along the song): deeper on the light ground, paler on the dark one.</summary>
+		private static readonly Color StrokeLight = G.Hex(0x7F87E2), StrokeDark = G.Hex(0xC5CAFC);
+
+		/// <summary>Leaving the app mid-live (not a judgment colour: amber, not the LATE orange).</summary>
+		private static readonly Color InterruptColor = new Color32(0xF2, 0xC9, 0x4C, 0xFF);
+
+		private static bool DarkGround => G.Night || G.OnSlate;
+		private static Color StrokeMark => DarkGround ? StrokeDark : StrokeLight;
+		private static Color InterruptMark => Legible(InterruptColor, 3f);
+		private static Color JudgeMark(int i) => (DarkGround ? MarksDark : MarksLight)[i];
+
+		/// <summary>The PERFECT window in a chart: the one lighter field on the chart's card.</summary>
+		private static Color WindowField => DarkGround ? new Color(1f, 1f, 1f, 0.055f) : G.PanelColor;
+
+		/// <summary>The P95 区间 along the song, behind the dots.</summary>
+		private static Color BandColor(bool dark, float k = 1f) => G.Alpha((dark ? MarksDark : MarksLight)[0], (dark ? 0.13f : 0.17f) * k);
+
+		/// <summary>
+		/// A faint rule over a chart: white on slate; on the panel the text colour, about twice as strong (a wash of navy on
+		/// white shows about half as much as one of white on the dark).
+		/// </summary>
+		private static Color Wash(float a) => G.OnSlate ? new Color(1f, 1f, 1f, a) : G.Alpha(G.TextColor, Mathf.Min(0.85f, a * 2f));
+
+		private static string EventName(int kind) => kind == NSTiming.Pause ? "暂停" : "切出";
+
+		private string statsKey;
+		private Vector2 statsScroll;
+		private Vector2 statsDetailScroll;
+
+		/// <summary>Where the detail's content starts in screen GUI units (touches are read in those).</summary>
+		private Vector2 statsDetailOrigin;
+		private float statsDetailHeight;
+
+		private readonly NSPlot histPlot = new NSPlot();
+		private readonly NSPlot trendPlot = new NSPlot();
+		private readonly NSPlot songPlot = new NSPlot();
+		private readonly NSPlot ratePlot = new NSPlot();
+		private readonly NSPlot densPlot = new NSPlot();
+
+		/// <summary>What the charts of the shown page are drawn from, worked out again when the page or the plays change.</summary>
+		private sealed class StatsData
+		{
+			public string Key;
+			public List<NSStats.Play> Plays;
+			public List<NSStats.Play> Pooled;
+
+			/// <summary>The one play the offsets are from; null when they are the last plays together.</summary>
+			public NSStats.Play One;
+			public List<NSTiming.Data> Notes;
+			public List<int> Offsets;
+			public NSTiming.Summary Sum;
+			public List<NSStats.Play> Trend;
+
+			/// <summary>The song's length (s) and the smoothed offsets along it, every <see cref="Step"/> seconds (<see cref="Smooth"/>).</summary>
+			public float End = 1f;
+			public float Step = 1f;
+			public float[] Mean;
+			public float[] Lo;
+			public float[] Hi;
+			public float[] Weight;
+
+			/// <summary>Notes missed (no press), and the interruptions: (song time s, NSTiming kind).</summary>
+			public int Misses;
+			public List<(float t, int kind)> Events = new List<(float, int)>();
+		}
+
+		private StatsData statsData;
+
+		/// <summary>判定偏差 of one play (<see cref="statsPlayAt"/>; 0 = the newest with offsets), or of the last plays together.</summary>
+		private bool statsPooled;
+		private long statsPlayAt;
+
+		/// <summary>Where the 判定偏差 section starts on the page: picking a play further down scrolls back up to it.</summary>
+		private float statsTimingY;
+
+		public NSSong SongOf(long id) => songs.FirstOrDefault(s => s.Id == id);
+
+		private string StatsTitle(long song) => SongOf(song)?.Title ?? "#" + song;
+
+		/// <summary>A play's difficulty as it is saved (small letters).</summary>
+		private static LiveDifficulty DifficultyOf(string name) => Enum.TryParse(name, true, out LiveDifficulty d) ? d : LiveDifficulty.Expert;
+
+		private static string DifficultyLabel(string name) => NSSong.Label(DifficultyOf(name));
+
+		private StatsData Data(NSStats.Entry e)
+		{
+			List<NSStats.Play> plays = e?.Plays ?? NSStats.All;
+			string key = (e?.Key ?? "*") + "|" + plays.Count + "|" + (plays.Count > 0 ? plays[plays.Count - 1].At : 0) + "|" + (statsPooled ? "pooled" : statsPlayAt.ToString());
+			if (statsData?.Key == key) return statsData;
+			List<NSStats.Play> timed = plays.Where(p => p.Timed > 0).ToList();
+			var d = new StatsData { Key = key, Plays = plays };
+			d.One = statsPooled ? null : timed.LastOrDefault(p => p.At == statsPlayAt) ?? timed.LastOrDefault();
+			d.Pooled = d.One != null ? new List<NSStats.Play> { d.One } : timed.Skip(Math.Max(0, timed.Count - StatsPooledPlays)).ToList();
+			d.Notes = d.Pooled.Select(NSStats.Timing).Where(t => t != null).ToList();
+			d.Offsets = d.Notes.SelectMany(t => t.O).Where(o => o != NSTiming.None).ToList();
+			d.Sum = NSTiming.Summarize(d.Offsets);
+			d.Misses = d.Notes.Sum(t => Enumerable.Range(0, t.Count).Count(i => t.R[i] == 0));
+			foreach (NSTiming.Data t in d.Notes)
+			{
+				if (t.E != null) d.Events.AddRange(t.E.Where(x => x != null && x.Length >= 2).Select(x => (x[0] / 1000f, x[1])));
+			}
+			d.Trend = timed.Skip(Math.Max(0, timed.Count - StatsTrendPlays)).ToList();
+			Smooth(d);
+			statsData = d;
+			inspectChart = null;
+			return d;
+		}
+
+		/// <summary>
+		/// The offsets along the song through a sliding Gaussian window (σ 1/40 of the song, 1.5–4 s, widened little by little
+		/// where there are few notes): the mean and the band holding 95% of the notes (mean ± 1.96 sd) at every step, so line
+		/// and band run smooth.
+		/// </summary>
+		private static void Smooth(StatsData d)
+		{
+			var pts = new List<(float t, float o)>();
+			float end = 1f;
+			foreach (NSTiming.Data t in d.Notes)
+			{
+				for (int i = 0; i < t.Count; i++)
+				{
+					end = Mathf.Max(end, t.T[i] / 1000f);
+					if (t.O[i] != NSTiming.None) pts.Add((t.T[i] / 1000f, t.O[i]));
+				}
+			}
+			pts.Sort((a, b) => a.t.CompareTo(b.t));
+			float[] ts = pts.Select(x => x.t).ToArray();
+			int n = Mathf.Clamp(Mathf.CeilToInt(end / 0.1f) + 1, 50, 1500);
+			float narrow = Mathf.Clamp(end / 40f, 1.5f, 4f);
+			const double enough = 16;
+			d.End = end;
+			d.Step = end / (n - 1);
+			d.Mean = new float[n];
+			d.Lo = new float[n];
+			d.Hi = new float[n];
+			d.Weight = new float[n];
+			for (int k = 0; k < n; k++)
+			{
+				float x = k * d.Step, sigma = narrow, tried = 0f;
+				double sw = 0, sw2 = 0, swo = 0, swoo = 0, had = 0;
+				void Weigh()
+				{
+					sw = sw2 = swo = swoo = 0;
+					for (int i = LowerBound(ts, x - 3f * sigma); i < ts.Length && ts[i] <= x + 3f * sigma; i++)
+					{
+						double u = (ts[i] - x) / sigma, w = Math.Exp(-0.5 * u * u), o = pts[i].o;
+						sw += w;
+						sw2 += w * w;
+						swo += w * o;
+						swoo += w * o * o;
+					}
+				}
+				for (int attempt = 0; attempt < 16; attempt++)
+				{
+					Weigh();
+					double many = sw2 > 0 ? sw * sw / sw2 : 0;
+					if (many >= enough)
+					{
+						// As wide as just needed, not a whole step more: the width must not jump from one place to the next.
+						if (tried > 0f && many > had)
+						{
+							sigma = Mathf.Lerp(tried, sigma, (float)((enough - had) / (many - had)));
+							Weigh();
+						}
+						break;
+					}
+					tried = sigma;
+					had = many;
+					sigma *= 1.1f;
+				}
+				if (sw <= 0) continue;
+				double mean = swo / sw, neff = sw2 > 0 ? sw * sw / sw2 : 0;
+				double sd = neff > 1 ? Math.Sqrt(Math.Max(0, swoo / sw - mean * mean) * neff / (neff - 1)) : 0;
+				d.Mean[k] = (float)mean;
+				d.Lo[k] = (float)(mean - 1.96 * sd);
+				d.Hi[k] = (float)(mean + 1.96 * sd);
+				d.Weight[k] = (float)neff;
+			}
+		}
+
+		private static int LowerBound(float[] a, float v)
+		{
+			int lo = 0, hi = a.Length;
+			while (lo < hi)
+			{
+				int mid = (lo + hi) / 2;
+				if (a[mid] < v) lo = mid + 1;
+				else hi = mid;
+			}
+			return lo;
+		}
+
+		/// <summary>The smoothed values at a time (linear between steps); weight 0 where no note is near.</summary>
+		private static (float mean, float lo, float hi, float weight) SmoothAt(StatsData d, float sec)
+		{
+			if (d.Mean == null) return default;
+			float f = Mathf.Clamp(sec / d.Step, 0f, d.Mean.Length - 1);
+			int a = Mathf.FloorToInt(f), b = Mathf.Min(a + 1, d.Mean.Length - 1);
+			float u = f - a;
+			if (d.Weight[a] <= 0f || d.Weight[b] <= 0f) return d.Weight[a] > d.Weight[b] ? (d.Mean[a], d.Lo[a], d.Hi[a], d.Weight[a]) : (d.Mean[b], d.Lo[b], d.Hi[b], d.Weight[b]);
+			return (Mathf.Lerp(d.Mean[a], d.Mean[b], u), Mathf.Lerp(d.Lo[a], d.Lo[b], u), Mathf.Lerp(d.Hi[a], d.Hi[b], u), Mathf.Lerp(d.Weight[a], d.Weight[b], u));
+		}
+
+		private void DrawStatsList(Rect view, float width)
+		{
+			List<NSStats.Entry> all = NSStats.Entries;
+			if (all.Count == 0)
+			{
+				Message(view, "还没有记录：从这个版本起，打完一首歌（不算自动演奏）就会记在这里");
+				return;
+			}
+			int rows = all.Count + 1;
+			width = Mathf.Min(G.BeginScroll(12, view, ref statsScroll, rows * StatsRowHeight), width);
+			for (int i = 0; i < rows; i++)
+			{
+				NSStats.Entry e = i == 0 ? null : all[i - 1];
+				bool on = e == null ? statsKey == null : e.Key == statsKey;
+				Rect row = new Rect(0f, i * StatsRowHeight, width, StatsRowHeight - 4f);
+				if (G.ListRow(row, on, 0x5A00 + i) && !on)
+				{
+					statsKey = e?.Key;
+					statsDetailScroll = Vector2.zero;
+					statsPlayAt = 0;
+				}
+				if (Event.current.type != EventType.Repaint) continue;
+				if (e == null)
+				{
+					G.Line(new Rect(row.x + 14f, row.y + 6f, row.width - 28f, 24f), "全部", 14, G.TextColor, on);
+					G.Line(new Rect(row.x + 14f, row.y + 30f, row.width - 28f, 18f), $"{NSStats.All.Count} 次演奏 · {all.Count} 个谱面", 12, G.TextFaint);
+					continue;
+				}
+				string diff = DifficultyLabel(e.Difficulty);
+				G.Line(new Rect(row.x + 14f, row.y + 6f, row.width - 28f, 24f), StatsTitle(e.Song), 14, G.TextColor, on, TextAnchor.MiddleLeft, ReNotesFont.Game);
+				string badge = e.AllPerfect ? " · AP" : e.FullCombo ? " · FC" : string.Empty;
+				G.Line(new Rect(row.x + 14f, row.y + 30f, row.width - 28f, 18f), $"{diff} · {e.Plays.Count} 次 · 最高 {e.Best:N0}{badge}", 12, G.TextFaint);
+			}
+			G.EndScroll();
+		}
+
+		private void DrawStatsDetail(Rect rect)
+		{
+			G.Panel(rect);
+			bool compact = launcher.Compact || rect.height < 500f;
+			float pad = compact ? 14f : 32f;
+			float top = rect.y + (compact ? 12f : 22f);
+			Rect view = new Rect(rect.x + pad, top, rect.xMax - rect.x - pad - 8f, rect.yMax - 12f - top);
+			float width = Mathf.Min(G.BeginScroll(22, view, ref statsDetailScroll, statsDetailHeight), rect.width - pad * 2f);
+			statsDetailOrigin = view.position - statsDetailScroll;
+			var col = new G.Column(0f, 0f, width);
+			NSStats.Entry e = NSStats.Find(statsKey);
+			if (e == null) DrawStatsOverview(ref col);
+			else DrawStatsEntry(ref col, e);
+			statsDetailHeight = col.Y + 16f;
+			if (NSStats.All.Count > 0)
+			{
+				float bw = G.ButtonWidth("导出", ReNotesIcon.Upload, 13, 30f);
+				if (G.Button(new Rect(width - bw, 0f, bw, 30f), "导出", ReNotesIcon.Upload, G.Look.Outline, false,
+					"把这一页的演奏记录（含每个音符的偏差）存成 JSON，给别的程序或 AI 分析", null, 13))
+				{
+					ExportStats(e?.Key);
+				}
+			}
+			G.EndScroll();
+		}
+
+		/// <summary>
+		/// The remote's stats show: the 统计 tab at an entry (null = 全部), its page scrolled to <paramref name="scroll"/>, and on a
+		/// song's page the song-time window (s). Returns what is shown.
+		/// </summary>
+		public string ShowStats(string key, float? scroll, float? from, float? to, long? play = null, bool? pooled = null)
+		{
+			if (key != null && NSStats.Find(key) == null) throw new ArgumentException("没有这个 key（用 entries 返回的）");
+			launcher.Page = 0;
+			settingsOpen = false;
+			tab = Tab.Stats;
+			if (statsKey != key)
+			{
+				statsDetailScroll = Vector2.zero;
+				statsPlayAt = 0;
+			}
+			if (pooled.HasValue) statsPooled = pooled.Value;
+			if (play.HasValue)
+			{
+				statsPooled = false;
+				statsPlayAt = play.Value;
+			}
+			statsKey = key;
+			if (scroll.HasValue) statsDetailScroll.y = Mathf.Max(0f, scroll.Value);
+			NSStats.Entry e = NSStats.Find(key);
+			if (e != null && (from.HasValue || to.HasValue))
+			{
+				StatsData d = Data(e);
+				SongView(d);
+				float a = Mathf.Clamp(from ?? songView0, 0f, d.End), b = Mathf.Clamp(to ?? songView1, 0f, d.End);
+				SetSongView(d, b - a, a, 0f);
+			}
+			return $"统计 {(key ?? "全部")} · 滚动 {statsDetailScroll.y:0} / 页高 {statsDetailHeight:0}" + (e != null ? $" · 时间窗口 {songView0:0.0}–{songView1:0.0} s" : string.Empty);
+		}
+
+		/// <summary>Saves the shown page's plays with their notes as JSON (NSStatsExport): a save dialog on Windows, Download on Android.</summary>
+		private void ExportStats(string key)
+		{
+			string name = "NotesSL-统计-" + (key == null ? "全部" : key.Replace(':', '-')) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".json";
+			string path = ReNotesFileDialog.Supported ? ReNotesFileDialog.SaveJson(name, "导出统计") : Path.Combine(ReNotesPaths.Exports, name);
+			if (path == null) return;
+			string error = null;
+			try
+			{
+				NSStatsExport.Write(path, key);
+				if (ReNotesAndroidFiles.Active) path = ReNotesAndroidFiles.Publish(path, ReNotesPaths.AndroidDownloads, "application/json");
+			}
+			catch (Exception ex)
+			{
+				Debug.LogException(ex);
+				error = "导出失败：" + ex.Message;
+			}
+			launcher.Status = error ?? "已导出：" + path;
+			if (error == null && !ReNotesFileDialog.Supported && !ReNotesAndroidFiles.Active) ReNotesFileDialog.OpenFolder(ReNotesPaths.Exports);
+		}
+
+		private void DrawStatsOverview(ref G.Column col)
+		{
+			List<NSStats.Play> plays = NSStats.All;
+			Heading(col.Take(24f, 10f), "总览", null);
+			if (plays.Count == 0)
+			{
+				G.Line(col.Take(22f, 8f), "还没有成绩", 14, G.TextDim);
+				return;
+			}
+			StatsData d = Data(null);
+			long notes = plays.Sum(p => (long)p.Judged);
+			long perfect = plays.Sum(p => (long)p.Perfect);
+			Tiles(ref col,
+				("演奏", plays.Count + " 次", $"{NSStats.Entries.Count} 个谱面 · 从 {DateTimeOffset.FromUnixTimeMilliseconds(plays[0].At).LocalDateTime:yyyy-MM-dd}"),
+				("物量", notes.ToString("N0"), $"FC {plays.Count(p => p.FullCombo)} 次 · AP {plays.Count(p => p.AllPerfect)} 次"),
+				("PERFECT 率", (notes > 0 ? (float)perfect / notes : 0f).ToString("P1"), "所有判定过的音符"));
+			DrawTimingSection(ref col, d, d.One != null ? $"{PlayName(d.One)} · {When(d.One)} 这一局的 {d.Sum.N:N0} 个音符" : $"最近 {d.Pooled.Count} 次演奏的 {d.Sum.N:N0} 个音符", null);
+
+			Heading(col.Take(24f, 10f), "各难度", null);
+			foreach (LiveDifficulty diff in NSSong.Difficulties)
+			{
+				List<NSStats.Play> of = plays.Where(p => DifficultyOf(p.Difficulty) == diff).ToList();
+				if (of.Count == 0) continue;
+				G.Line(col.Take(20f, 4f), $"{NSSong.Label(diff),-8} {of.Count,4} 次   FC {of.Count(p => p.FullCombo),3}   AP {of.Count(p => p.AllPerfect),3}   {of.Average(p => p.PerfectRate):P1}", 12, G.TextColor, false, TextAnchor.MiddleLeft, ReNotesFont.Mono);
+			}
+			col.Take(0f, 14f);
+
+			List<NSStats.Play> recent = plays.Skip(Math.Max(0, plays.Count - StatsTrendPlays)).ToList();
+			DrawRateSection(ref col, recent, "*");
+
+			Heading(col.Take(24f, 10f), "最近的演奏", "点一局看它的偏差");
+			foreach (NSStats.Play p in plays.AsEnumerable().Reverse().Take(10))
+			{
+				DrawPlayLine(ref col, p, StatsTitle(p.Song) + " · " + DifficultyLabel(p.Difficulty));
+			}
+		}
+
+		private void DrawStatsEntry(ref G.Column col, NSStats.Entry e)
+		{
+			string diff = DifficultyLabel(e.Difficulty);
+			Heading(col.Take(24f, 10f), StatsTitle(e.Song), diff, ReNotesFont.Game);
+			G.Line(col.Take(20f, 10f), $"第一次 {DateTimeOffset.FromUnixTimeMilliseconds(e.Plays[0].At).LocalDateTime:yyyy-MM-dd HH:mm} · 最近 {DateTimeOffset.FromUnixTimeMilliseconds(e.LastAt).LocalDateTime:yyyy-MM-dd HH:mm}"
+				+ (e.AllPerfect ? " · 打出过 ALL PERFECT" : e.FullCombo ? " · 打出过 FULL COMBO" : string.Empty), 12, G.TextDim);
+			Rect go = col.Take(40f, 16f);
+			NSSong song = SongOf(e.Song);
+			bool was = GUI.enabled;
+			GUI.enabled = was && song != null && !launcher.Busy;
+			if (G.Button(new Rect(go.x, go.y, Mathf.Min(200f, go.width), go.height), "到这首歌", ReNotesIcon.ChevronRight, G.Look.Outline))
+			{
+				tab = Tab.Songs;
+				difficulty = DifficultyOf(e.Difficulty);
+				Select(song);
+				locate = true;
+			}
+			GUI.enabled = was;
+			StatsData d = Data(e);
+			NSStats.Play bestAp = e.Plays.OrderBy(p => p.ApLoss).ThenByDescending(p => p.Score).First();
+			Tiles(ref col,
+				("演奏", e.Plays.Count + " 次", null),
+				("最高分", e.Best.ToString("N0"), null),
+				("离 AP 最近", bestAp.ApLoss == 0 ? "AP" : "−" + bestAp.ApLoss, bestAp.ApLoss == 0 ? "打出过 ALL PERFECT" : bestAp.FcLoss == 0 ? "那一局是 FULL COMBO" : $"那一局离 FC {bestAp.FcLoss}"),
+				("平均 PERFECT 率", e.Plays.Average(p => p.PerfectRate).ToString("P1"), null));
+			DrawTimingSection(ref col, d, d.One != null ? $"{When(d.One)} 这一局" : $"最近 {d.Pooled.Count} 次演奏叠在一起", e);
+
+			List<NSStats.Play> recent = e.Plays.Skip(Math.Max(0, e.Plays.Count - StatsTrendPlays)).ToList();
+			DrawRateSection(ref col, recent, e.Key);
+			Heading(col.Take(24f, 10f), "每一次", "点一局看它的偏差");
+			foreach (NSStats.Play p in e.Plays.AsEnumerable().Reverse())
+			{
+				DrawPlayLine(ref col, p, null);
+			}
+		}
+
+		/// <summary>The offset tiles and charts; with an entry also where in the song the offsets fall.</summary>
+		private void DrawTimingSection(ref G.Column col, StatsData d, string scope, NSStats.Entry entry)
+		{
+			NSTiming.Summary s = d.Sum;
+			statsTimingY = col.Y;
+			// 32 high: a segmented choice's cells are 8 lower than it, and its text (12, drawn at 14) is cut below about 24.
+			const float toolHeight = 32f;
+			Rect top = col.Take(toolHeight, 10f);
+			int timedPlays = d.Plays.Count(p => p.Timed > 0);
+			if (timedPlays > 1)
+			{
+				// One play (the newest, or the one picked in the list below) or the last plays together.
+				float sw = Mathf.Min(260f, top.width * 0.58f);
+				string[] scopes = { "这一局", $"最近 {Mathf.Min(timedPlays, StatsPooledPlays)} 局叠加" };
+				int picked = G.Segmented(new Rect(top.xMax - sw, top.y, sw, toolHeight), scopes, statsPooled ? 1 : 0, 12);
+				if (picked >= 0) statsPooled = picked == 1;
+				top.width -= sw + 10f;
+			}
+			Heading(new Rect(top.x, top.y + (toolHeight - 24f) / 2f, top.width, 24f), "判定偏差", "正 = FAST，负 = LATE");
+			if (s.N == 0)
+			{
+				G.Line(col.Take(22f, 16f), "还没有可算偏差的按键", 13, G.TextDim);
+				return;
+			}
+			Tiles(ref col,
+				("平均偏差", NSTiming.Lean(s.Mean), $"95% 置信区间 ±{s.Ci95:0.0} ms"),
+				("按早的音符", s.FastN > 0 ? $"平均早 {s.FastMean:0.0} ms" : "没有", $"{s.FastN:N0} 个（{(float)s.FastN / s.N:P0}）"),
+				("按晚的音符", s.LateN > 0 ? $"平均晚 {-s.LateMean:0.0} ms" : "没有", $"{s.LateN:N0} 个（{(float)s.LateN / s.N:P0}）"),
+				("P95 区间", s.HasP95 ? $"{s.Lo:+0;-0;0}～{s.Hi:+0;-0;0} ms" : "音符太少", $"σ {s.Sd:0.0} ms，越小越稳"));
+			G.Line(col.Take(18f, 8f), scope + $" · ±{NSTiming.JustHalfMs:0.#} ms 内算正好", 12, G.TextDim);
+
+			float range = OffsetRange(s);
+			// On a song's page the spread follows the time window of the chart below it: zoom in there to see one passage.
+			List<int> offsets = d.Offsets;
+			NSTiming.Summary sum = s;
+			string histKey = d.Key;
+			string caption = null;
+			bool windowed = false;
+			if (entry != null)
+			{
+				SongView(d);
+				windowed = songView1 - songView0 < d.End - 0.05f;
+				if (windowed)
+				{
+					offsets = WindowOffsets(d, songView0, songView1, out histKey);
+					sum = NSTiming.Summarize(offsets);
+					caption = $"{Clock(songView0, songView1 - songView0)}–{Clock(songView1, songView1 - songView0)} 的 {offsets.Count} 个音符" + (sum.N > 0 ? " · " + NSTiming.Lean(sum.Mean) : string.Empty) + (sum.HasP95 ? " · P95 " + NSTiming.Span(sum.Lo, sum.Hi) : string.Empty);
+				}
+			}
+			Rect head = col.Take(entry != null ? toolHeight : 24f, 6f);
+			if (windowed)
+			{
+				float bw = G.ButtonWidth("看全曲", ReNotesIcon.Fit, 12, head.height);
+				if (G.Button(new Rect(head.xMax - bw, head.y, bw, head.height), "看全曲", ReNotesIcon.Fit, G.Look.Panel, false, null, null, 12)) SetSongView(d, d.End, 0f, 0f);
+				head.width -= bw + 8f;
+			}
+			Heading(new Rect(head.x, head.y + (head.height - 24f) / 2f, head.width, 24f), "偏差分布", caption);
+			int misses = windowed ? WindowMisses(d, songView0, songView1) : d.Misses;
+			if (entry != null)
+			{
+				var marks = new List<Swatch>();
+				for (int i = 0; i < 4; i++) marks.Add(Swatch.Dot(JudgeMark(i), JudgeNames[i]));
+				marks.Add(Swatch.Cross(JudgeMark(4), JudgeNames[4]));
+				marks.Add(Swatch.Rule(StrokeMark, "平均"));
+				marks.Add(Swatch.Box(BandColor(DarkGround, 2.6f), "P95 区间"));
+				EventSwatches(marks, d);
+				Legend(ref col, marks.ToArray());
+				DrawOffsets(col.Take(240f, 8f), d, range, histKey, offsets, sum, misses, windowed);
+				DrawScrubber(col.Take(32f, 18f), d);
+			}
+			else
+			{
+				Legend(ref col, Swatch.Box(JudgeMark(0), "音符"), Swatch.Rule(G.TextColor, "平均"), Swatch.Dash(G.TextColor, "P95 区间"));
+				DrawHistogram(col.Take(150f, 18f), histKey, offsets, sum, range, misses);
+			}
+
+			if (d.Trend.Count > 1)
+			{
+				Heading(col.Take(24f, 6f), "每次演奏的平均偏差", "左旧右新");
+				Legend(ref col, Swatch.Dot(StrokeMark, "平均偏差"), Swatch.Rule(G.TextDim, "95% 置信区间"));
+				DrawTrend(col.Take(130f, 18f), d);
+			}
+		}
+
+		private static void EventSwatches(List<Swatch> swatches, StatsData d)
+		{
+			if (d.Events.Any(x => x.kind == NSTiming.Pause)) swatches.Add(Swatch.Dash(G.TextDim, "暂停"));
+			if (d.Events.Any(x => x.kind != NSTiming.Pause)) swatches.Add(Swatch.Rule(InterruptMark, "切出"));
+		}
+
+		/// <summary>Half the width of the offset axis: the notes within about 3σ, the PERFECT window, 30–150 ms.</summary>
+		private static float OffsetRange(NSTiming.Summary s)
+		{
+			float want = Mathf.Max(Mathf.Abs(s.Mean) + 3f * s.Sd, PerfectWindowMs(out float before, out float after) ? Mathf.Max(before, after) + 8f : 40f);
+			return Mathf.Clamp(Mathf.Ceil(want / 10f) * 10f, 30f, 150f);
+		}
+
+		/// <summary>The PERFECT window of a tap note (ms before and after), once the master data is loaded.</summary>
+		private static bool PerfectWindowMs(out float before, out float after)
+		{
+			float[] w = TapWindowsMs();
+			before = w?[0] ?? 0f;
+			after = w?[1] ?? 0f;
+			return w != null;
+		}
+
+		private static float[] tapWindows;
+
+		/// <summary>
+		/// A plain tap's judgment windows in ms from the master data (MasterLiveJudgementTiming): PERFECT, GREAT, GOOD, BAD, each
+		/// as (before the note, after it). Flicks and slide starts and ends have windows of their own.
+		/// </summary>
+		private static float[] TapWindowsMs()
+		{
+			if (tapWindows != null || !NSGame.Ready) return tapWindows;
+			var windows = new float[8];
+			foreach (MasterLiveJudgementTiming t in SingletonBase<MasterLoader>.Instance.Get<MasterLiveJudgementTimingBox>())
+			{
+				int k = NoteSimulateJudgement.Perfect - t.NoteSimulateJudgement;
+				if (t.AssistLevel != 0 || t.NoteJudgementType != NoteJudgementType.Normal || k < 0 || k > 3) continue;
+				windows[k * 2] = t.BeforeMs;
+				windows[k * 2 + 1] = t.AfterMs;
+			}
+			return windows[0] > 0f ? tapWindows = windows : null;
+		}
+
+		private static readonly string[] WindowNames = { "PERFECT", "GREAT", "GOOD", "BAD" };
+
+		/// <summary>
+		/// The judgment windows across a horizontal offset axis: PERFECT as the lighter field, the others by a hairline at
+		/// their ends. <paramref name="at"/> maps ms to the plot's coordinate.
+		/// </summary>
+		private static void DrawWindows(NSPlot plot, Func<float, float> at, float lo, float hi, float extent)
+		{
+			float[] w = TapWindowsMs();
+			if (w == null) return;
+			plot.Box(at(Mathf.Max(lo, -w[1])), 0f, at(Mathf.Min(hi, w[0])), extent, WindowField);
+			float thin = 0.5f / plot.Scale;
+			for (int k = 1; k < 4; k++)
+			{
+				foreach (float edge in new[] { w[k * 2], -w[k * 2 + 1] })
+				{
+					if (edge > lo && edge < hi) plot.Box(at(edge) - thin, 0f, at(edge) + thin, extent, G.Hairline);
+				}
+			}
+		}
+
+		/// <summary>The window names over a horizontal offset axis, each centred in its band where it fits.</summary>
+		private static void WindowLabels(Rect plot, Func<float, float> at, float lo, float hi)
+		{
+			float[] w = TapWindowsMs();
+			if (w == null || Event.current.type != EventType.Repaint) return;
+			for (int k = 0; k < 4; k++)
+			{
+				var spans = k == 0 ? new[] { (-w[1], w[0]) } : new[] { (w[(k - 1) * 2], w[k * 2]), (-w[k * 2 + 1], -w[(k - 1) * 2 + 1]) };
+				foreach ((float a, float b) in spans)
+				{
+					float x0 = plot.x + at(Mathf.Clamp(a, lo, hi)), x1 = plot.x + at(Mathf.Clamp(b, lo, hi));
+					if (x1 - x0 < G.Measure(WindowNames[k], 10) + 6f) continue;
+					G.Text(new Rect(x0, plot.y + 2f, x1 - x0, 14f), WindowNames[k], 10, G.TextFaint, false, TextAnchor.MiddleCenter);
+				}
+			}
+		}
+
+		/// <summary>The card a chart sits on; returns the plot area inside its axis labels.</summary>
+		private static Rect ChartCard(Rect r)
+		{
+			G.Card(r);
+			return new Rect(r.x + 52f, r.y + 12f, r.width - 66f, r.height - 34f);
+		}
+
+		private static void AxisLabel(Rect plot, float y, string text)
+		{
+			G.Text(new Rect(plot.x - 50f, y - 9f, 44f, 18f), text, 12, G.TextDim, false, TextAnchor.MiddleRight, false, ReNotesFont.Mono);
+		}
+
+		private static void XLabel(Rect plot, float x, string text, TextAnchor anchor)
+		{
+			float w = 120f;
+			float left = anchor == TextAnchor.UpperLeft ? x : anchor == TextAnchor.UpperRight ? x - w : x - w / 2f;
+			G.Text(new Rect(left, plot.yMax + 3f, w, 16f), text, 12, G.TextDim, false, anchor, false, ReNotesFont.Mono);
+		}
+
+		// ---- reading a chart: a tap (or a click) pins a readout where it lands; a mouse also shows one where it hovers.
+
+		/// <summary>The chart whose readout is pinned (hist, song, trend, rate), and where across its plot (0–1).</summary>
+		private string inspectChart;
+		private float inspectAt;
+
+		private float pressX;
+		private float dragLastX;
+		private bool dragMoved;
+
+		/// <summary>
+		/// Tap / click handling of a chart's plot: a press that does not move pins (or unpins) a readout there; one that moves
+		/// sideways calls <paramref name="drag"/> with the step in plot widths. Returns where to read the chart (0–1) or null.
+		/// </summary>
+		private float? ChartPointer(Rect plot, string chart, int hint, Action<float> drag = null, bool vertical = false)
+		{
+			int id = GUIUtility.GetControlID(hint, FocusType.Passive);
+			Event e = Event.current;
+			switch (e.GetTypeForControl(id))
+			{
+			case EventType.MouseDown:
+				if (e.button == 0 && plot.Contains(e.mousePosition))
+				{
+					GUIUtility.hotControl = id;
+					pressX = dragLastX = e.mousePosition.x;
+					dragMoved = false;
+					e.Use();
+				}
+				break;
+			case EventType.MouseDrag:
+				if (GUIUtility.hotControl == id)
+				{
+					if (Mathf.Abs(e.mousePosition.x - pressX) > 6f) dragMoved = true;
+					if (dragMoved && drag != null) drag((e.mousePosition.x - dragLastX) / Mathf.Max(1f, plot.width));
+					dragLastX = e.mousePosition.x;
+					e.Use();
+				}
+				break;
+			case EventType.MouseUp:
+				if (GUIUtility.hotControl == id)
+				{
+					GUIUtility.hotControl = 0;
+					if (!dragMoved)
+					{
+						float f = vertical ? Mathf.Clamp01((e.mousePosition.y - plot.y) / plot.height) : Mathf.Clamp01((e.mousePosition.x - plot.x) / plot.width);
+						bool same = inspectChart == chart && Mathf.Abs(f - inspectAt) * (vertical ? plot.height : plot.width) < 12f;
+						inspectChart = same ? null : chart;
+						inspectAt = f;
+					}
+					e.Use();
+				}
+				break;
+			}
+			if (G.Hover(plot)) return vertical ? Mathf.Clamp01((e.mousePosition.y - plot.y) / plot.height) : Mathf.Clamp01((e.mousePosition.x - plot.x) / plot.width);
+			return inspectChart == chart ? inspectAt : (float?)null;
+		}
+
+		/// <summary>A guide line at the point and the readout above the plot, kept inside it.</summary>
+		private static void DrawReadout(Rect plot, float f, string text)
+		{
+			if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+			float x = plot.x + f * plot.width;
+			G.Fill(new Rect(x - 0.5f, plot.y, 1f, plot.height), Wash(0.3f));
+			float w = Mathf.Min(G.Measure(text, 12) + 18f, plot.width);
+			float left = Mathf.Clamp(x - w / 2f, plot.x, plot.xMax - w);
+			ReadoutBox(new Rect(left, plot.y + 2f, w, 22f), text);
+		}
+
+		/// <summary>A chart's readout: a slate tip like the kit's tooltips, white text.</summary>
+		private static void ReadoutBox(Rect box, string text)
+		{
+			G.Round(box, 6f, G.SlateDeep);
+			using (G.Slate()) G.Line(new Rect(box.x + 9f, box.y, box.width - 18f, box.height), text, 12, G.TextColor);
+		}
+
+		private string windowKey;
+		private List<int> windowOffsets;
+
+		/// <summary>The pooled offsets of the notes between two song times (s), kept until the window or the data changes.</summary>
+		private List<int> WindowOffsets(StatsData d, float from, float to, out string key)
+		{
+			key = $"{d.Key}|{from:0.00}|{to:0.00}";
+			if (windowKey == key) return windowOffsets;
+			var list = new List<int>();
+			int a = Mathf.FloorToInt(from * 1000f), b = Mathf.CeilToInt(to * 1000f);
+			foreach (NSTiming.Data t in d.Notes)
+			{
+				for (int i = 0; i < t.Count; i++)
+				{
+					if (t.T[i] >= a && t.T[i] <= b && t.O[i] != NSTiming.None) list.Add(t.O[i]);
+				}
+			}
+			windowKey = key;
+			windowOffsets = list;
+			return list;
+		}
+
+		/// <summary>Misses among the pooled notes between two song times (s).</summary>
+		private static int WindowMisses(StatsData d, float from, float to)
+		{
+			int a = Mathf.FloorToInt(from * 1000f), b = Mathf.CeilToInt(to * 1000f), n = 0;
+			foreach (NSTiming.Data t in d.Notes)
+			{
+				for (int i = 0; i < t.Count; i++)
+				{
+					if (t.R[i] == 0 && t.T[i] >= a && t.T[i] <= b) n++;
+				}
+			}
+			return n;
+		}
+
+		/// <summary>The room over the bars for the windows' names.</summary>
+		private const float HistTop = 18f;
+
+		private void DrawHistogram(Rect r, string key, List<int> offsets, NSTiming.Summary sum, float range, int misses)
+		{
+			Rect card = ChartCard(r);
+			// Misses have no offset: they get a column of their own at the right.
+			Rect plot = misses > 0 ? new Rect(card.x, card.y, card.width - 44f, card.height) : card;
+			Rect missBox = new Rect(card.xMax - 30f, card.y, 22f, card.height);
+			float binMs = Mathf.Max(1f, Mathf.Ceil(range * 2f / 90f));
+			int bins = Mathf.CeilToInt(range * 2f / binMs);
+			var counts = new int[bins];
+			foreach (int o in offsets)
+			{
+				int b = Mathf.FloorToInt((o + range) / binMs);
+				if (b >= 0 && b < bins) counts[b]++;
+			}
+			int max = Mathf.Max(1, Mathf.Max(counts.Max(), misses));
+			float? at = ChartPointer(plot, "hist", 0x5E01);
+			if (histPlot.Begin(plot, $"{key}|{range}|{misses}|{TapWindowsMs() != null}"))
+			{
+				float W = plot.width, H = plot.height;
+				Func<float, float> X = ms => (ms + range) / (range * 2f) * W;
+				NSTiming.Summary s = sum;
+				DrawWindows(histPlot, X, -range, range, H);
+				float bw = W / bins;
+				for (int i = 0; i < bins; i++)
+				{
+					if (counts[i] == 0) continue;
+					float x0 = i * bw, h = Mathf.Max(1f, (H - HistTop) * counts[i] / max);
+					histPlot.Box(x0 + (bw > 4f ? 0.5f : 0f), H - h, x0 + bw - (bw > 4f ? 0.5f : 0f), H, JudgeMark(0));
+				}
+				histPlot.Box(0f, H - 0.5f, W, H, Wash(0.25f));
+				if (s.HasP95)
+				{
+					foreach (float ms in new[] { s.Lo, s.Hi }) histPlot.Dashed(X(ms), HistTop - 2f, X(ms), H, G.Alpha(G.TextColor, 0.6f), 3f, 3f);
+				}
+				if (s.N > 0) histPlot.Box(X(s.Mean) - 1f, HistTop - 2f, X(s.Mean) + 1f, H, G.TextColor);
+				histPlot.Apply();
+			}
+			histPlot.Draw(plot);
+			WindowLabels(plot, ms => (ms + range) / (range * 2f) * plot.width, -range, range);
+			if (Event.current.type != EventType.Repaint) return;
+			if (sum.HasP95)
+			{
+				// The ends' values on the outer sides of their rules, where the spread has thinned out.
+				float a = plot.x + (Mathf.Max(sum.Lo, -range) + range) / (range * 2f) * plot.width, b = plot.x + (Mathf.Min(sum.Hi, range) + range) / (range * 2f) * plot.width;
+				string lo = NSTiming.Side(sum.Lo), hi = NSTiming.Side(sum.Hi);
+				G.Text(new Rect(Mathf.Max(plot.x, a - 4f - G.Measure(lo, 11)), plot.y + HistTop, 60f, 16f), lo, 11, G.TextColor);
+				G.Text(new Rect(Mathf.Min(plot.xMax - G.Measure(hi, 11), b + 4f), plot.y + HistTop, 60f, 16f), hi, 11, G.TextColor);
+			}
+			if (misses > 0)
+			{
+				float h = Mathf.Max(2f, (missBox.height - HistTop) * misses / max);
+				G.Fill(new Rect(missBox.x, missBox.yMax - h, missBox.width, h), JudgeMark(4));
+				G.Text(new Rect(missBox.x - 12f, missBox.yMax + 2f, missBox.width + 24f, 14f), "MISS", 10, G.TextFaint, false, TextAnchor.UpperCenter, false, ReNotesFont.Mono);
+				G.Text(new Rect(missBox.x - 12f, missBox.yMax - h - 16f, missBox.width + 24f, 14f), misses.ToString(), 11, G.TextColor, false, TextAnchor.LowerCenter, false, ReNotesFont.Mono);
+			}
+			AxisLabel(plot, plot.y + HistTop, max + " 个");
+			AxisLabel(plot, plot.yMax - 4f, "0");
+			XLabel(plot, plot.x, $"晚 {range:0} ms", TextAnchor.UpperLeft);
+			XLabel(plot, plot.center.x, "0", TextAnchor.UpperCenter);
+			XLabel(plot, plot.xMax, $"早 {range:0} ms", TextAnchor.UpperRight);
+			if (at.HasValue)
+			{
+				int i = Mathf.Clamp(Mathf.FloorToInt(at.Value * bins), 0, bins - 1);
+				float lo = -range + i * binMs, hi = lo + binMs;
+				string side = hi <= 0f ? "晚" : lo >= 0f ? "早" : "约";
+				string span = $"{Mathf.Min(Mathf.Abs(lo), Mathf.Abs(hi)):0}–{Mathf.Max(Mathf.Abs(lo), Mathf.Abs(hi)):0} ms";
+				DrawReadout(plot, (i + 0.5f) / bins, $"{side} {span}：{counts[i]} 个（{(float)counts[i] / Mathf.Max(1, offsets.Count):P1}）");
+			}
+		}
+
+		// ---- the song-time chart: zoomed and panned on the time axis, with a scrubber under it.
+
+		/// <summary>The time shown (s) and the data it belongs to (the view starts over with new data).</summary>
+		private float songView0, songView1;
+		private string songViewKey;
+
+		private bool pinching;
+		private float pinchDist, pinchSpan, pinchTime;
+
+		private const float MinSongSpan = 3f;
+
+		private void SongView(StatsData d)
+		{
+			if (songViewKey == d.Key) return;
+			songViewKey = d.Key;
+			songView0 = 0f;
+			songView1 = d.End;
+		}
+
+		/// <summary>Sets the shown span (s) around a time at a place across the plot, kept inside the song.</summary>
+		private void SetSongView(StatsData d, float span, float time, float frac)
+		{
+			span = Mathf.Clamp(span, Mathf.Min(MinSongSpan, d.End), d.End);
+			float start = Mathf.Clamp(time - frac * span, 0f, d.End - span);
+			songView0 = start;
+			songView1 = start + span;
+		}
+
+		/// <summary>
+		/// Zoom on the plot, the time under the cursor or between the fingers staying put: two fingers, or Ctrl + wheel (a
+		/// touchpad's pinch arrives as that). A plain wheel still scrolls the page; a sideways wheel (or Shift) pans.
+		/// </summary>
+		private void SongZoomInput(Rect plot, StatsData d)
+		{
+			Event e = Event.current;
+			float span = songView1 - songView0;
+			if (e.type == EventType.ScrollWheel && plot.Contains(e.mousePosition))
+			{
+				float frac = Mathf.Clamp01((e.mousePosition.x - plot.x) / plot.width);
+				if (e.control || e.command)
+				{
+					SetSongView(d, span * Mathf.Pow(1.15f, e.delta.y), songView0 + frac * span, frac);
+					e.Use();
+				}
+				else if (e.shift || Mathf.Abs(e.delta.x) > Mathf.Abs(e.delta.y))
+				{
+					float step = (Mathf.Abs(e.delta.x) > Mathf.Abs(e.delta.y) ? e.delta.x : e.delta.y) * 0.05f * span;
+					SetSongView(d, span, songView0 + step, 0f);
+					e.Use();
+				}
+				return;
+			}
+			if (e.type != EventType.Repaint) return;
+			if (Input.touchCount != 2)
+			{
+				pinching = false;
+				return;
+			}
+			Vector2 a = G.ScreenToGui(Input.GetTouch(0).position) - statsDetailOrigin;
+			Vector2 b = G.ScreenToGui(Input.GetTouch(1).position) - statsDetailOrigin;
+			float dist = Mathf.Max(1f, Mathf.Abs(a.x - b.x));
+			float mid = Mathf.Clamp01(((a.x + b.x) / 2f - plot.x) / plot.width);
+			if (!pinching)
+			{
+				if (!plot.Contains(a) || !plot.Contains(b)) return;
+				pinching = true;
+				pinchDist = dist;
+				pinchSpan = span;
+				pinchTime = songView0 + mid * span;
+				GUIUtility.hotControl = 0;
+				return;
+			}
+			SetSongView(d, pinchSpan * pinchDist / dist, pinchTime, mid);
+		}
+
+		/// <summary>The time chart in <paramref name="plot"/> (see <see cref="PaintSong"/>).</summary>
+		private void DrawSongTime(Rect plot, StatsData d, float range)
+		{
+			SongView(d);
+			SongZoomInput(plot, d);
+			float v0 = songView0, v1 = songView1, span = Mathf.Max(0.001f, v1 - v0);
+			float? at = ChartPointer(plot, "song", 0x5E02, step =>
+			{
+				float s = songView1 - songView0;
+				SetSongView(d, s, songView0 - step * s, 0f);
+			});
+			if (songPlot.Begin(plot, $"{d.Key}|{range}|{v0:0.000}|{v1:0.000}|{TapWindowsMs() != null}"))
+			{
+				PaintSong(songPlot, d, v0, v1, plot.width, plot.height, range, d.Offsets.Count * span / d.End > 650f ? 1.6f : span < 20f ? 2.4f : 2f);
+				songPlot.Apply();
+			}
+			songPlot.Draw(plot);
+			if (Event.current.type != EventType.Repaint) return;
+			foreach ((float t, int kind) in d.Events)
+			{
+				if (t < v0 || t > v1) continue;
+				float x = plot.x + (t - v0) / span * plot.width;
+				string name = EventName(kind);
+				float tw = G.Measure(name, 10) + 6f;
+				G.Text(new Rect(Mathf.Clamp(x + 3f, plot.x, plot.xMax - tw), plot.yMax - 22f, tw, 14f), name, 10, kind == NSTiming.Pause ? G.TextDim : Legible(InterruptColor, 4.5f));
+			}
+			XLabel(plot, plot.x, Clock(v0, span), TextAnchor.UpperLeft);
+			XLabel(plot, plot.center.x, Clock(v0 + span / 2f, span), TextAnchor.UpperCenter);
+			XLabel(plot, plot.xMax, Clock(v1, span), TextAnchor.UpperRight);
+			if (at.HasValue)
+			{
+				float sec = v0 + at.Value * span;
+				var v = SmoothAt(d, sec);
+				DrawReadout(plot, at.Value, v.weight < 2f
+					? $"{Clock(sec, span)} · 附近没有按下的音符"
+					: $"{Clock(sec, span)} · 平均 {NSTiming.Lean(v.mean)} · P95 {NSTiming.Span(v.lo, v.hi)}");
+			}
+		}
+
+		/// <summary>早 / 0 / 晚 down the left of a plot whose offsets run as <see cref="OffsetY"/>.</summary>
+		private static void OffsetAxis(Rect plot, float range)
+		{
+			float h8 = plot.height - 8f;
+			AxisLabel(plot, plot.y, $"早 {range:0}");
+			AxisLabel(plot, plot.y + h8 / 2f, "0");
+			AxisLabel(plot, plot.y + h8, $"晚 {range:0}");
+		}
+
+		/// <summary>Where an offset sits on a plot H high (early at the top; the bottom 8 units are for the misses).</summary>
+		private static float OffsetY(float ms, float range, float H) => (1f - (Mathf.Clamp(ms, -range, range) + range) / (range * 2f)) * (H - 8f);
+
+		/// <summary>
+		/// The time chart's marks between two song times: the PERFECT window, the interruptions, the notes with their band and
+		/// mean (<see cref="PaintNotes"/>), a cross at the bottom per miss.
+		/// </summary>
+		private static void PaintSong(NSPlot p, StatsData d, float v0, float v1, float W, float H, float range, float dot)
+		{
+			float span = Mathf.Max(0.001f, v1 - v0);
+			float Y(float ms) => OffsetY(ms, range, H);
+			PaintAxis(p, Y, range, W);
+			// Interruptions: the player's pauses faint, leaving the app (or losing the focus) in amber.
+			foreach ((float t, int kind) in d.Events)
+			{
+				if (t < v0 || t > v1) continue;
+				float x = (t - v0) / span * W;
+				if (kind == NSTiming.Pause) p.Dashed(x, 0f, x, H, Wash(0.45f));
+				else p.Box(x - 1f, 0f, x + 1f, H, InterruptMark);
+			}
+			PaintNotes(p, d, v0, v1, 0f, W, Y, DarkGround, dot, 1.5f, H - 4f);
+		}
+
+		/// <summary>The PERFECT window (a tap's) as a faint field and the zero line over the whole width.</summary>
+		private static void PaintAxis(NSPlot p, Func<float, float> Y, float range, float W)
+		{
+			if (PerfectWindowMs(out float before, out float after)) p.Box(0f, Y(Mathf.Min(range, before)), W, Y(Mathf.Max(-range, -after)), G.Alpha(JudgeMark(0), 0.07f));
+			p.Box(0f, Y(0f) - 0.5f, W, Y(0f) + 0.5f, Wash(0.12f));
+		}
+
+		/// <summary>
+		/// The notes between two song times, from <paramref name="left"/> to <paramref name="right"/>: the band that holds 95%
+		/// of them, a dot per pressed note in its judgment's colour (the PERFECTs first, so that a worse one is never hidden),
+		/// a cross at <paramref name="missY"/> per miss, and over them the mean as a line. Also the share card's.
+		/// </summary>
+		private static void PaintNotes(NSPlot p, StatsData d, float v0, float v1, float left, float right, Func<float, float> Y, bool dark, float dot, float stroke, float missY)
+		{
+			float span = Mathf.Max(0.001f, v1 - v0), width = right - left;
+			Color[] marks = dark ? MarksDark : MarksLight;
+			Color band = BandColor(dark), line = dark ? StrokeDark : StrokeLight;
+			int c0 = Mathf.Max(0, Mathf.RoundToInt(left * p.Scale)), c1 = Mathf.Min(p.Pixels, Mathf.RoundToInt(right * p.Scale)), cols = Mathf.Max(0, c1 - c0);
+			var mean = new float[cols];
+			for (int c = 0; c < cols; c++)
+			{
+				var v = SmoothAt(d, v0 + (c + 0.5f) / cols * span);
+				mean[c] = v.weight >= 2f ? Y(v.mean) : float.NaN;
+				if (v.weight >= 3f) p.Column(c0 + c, Y(v.hi), Y(v.lo), band);
+			}
+			for (int pass = 0; pass < 2; pass++)
+			{
+				foreach (NSTiming.Data t in d.Notes)
+				{
+					for (int i = 0; i < t.Count; i++)
+					{
+						float sec = t.T[i] / 1000f;
+						if (sec < v0 - 1f || sec > v1 + 1f || (t.R[i] >= 4) != (pass == 0)) continue;
+						float x = left + (sec - v0) / span * width;
+						if (t.O[i] == NSTiming.None)
+						{
+							if (t.R[i] != 0 || x < left - dot || x > right + dot) continue;
+							float k = dot * 1.1f;
+							p.Stroke(x - k, missY - k, x + k, missY + k, dot * 0.6f, marks[4]);
+							p.Stroke(x - k, missY + k, x + k, missY - k, dot * 0.6f, marks[4]);
+							continue;
+						}
+						// The earliest are kept whole under the top edge.
+						float r = pass == 0 ? dot : dot * 1.27f;
+						p.Dot(x, Mathf.Max(Y(t.O[i]), r + 1f), r, marks[4 - Mathf.Min(4, (int)t.R[i])]);
+					}
+				}
+			}
+			// The line column by column, as tall as its slope asks, so that its sides are smooth.
+			for (int c = 0; c < cols; c++)
+			{
+				if (float.IsNaN(mean[c])) continue;
+				float a = mean[Mathf.Max(0, c - 1)], b = mean[Mathf.Min(cols - 1, c + 1)];
+				float slope = float.IsNaN(a) || float.IsNaN(b) ? 0f : (b - a) * p.Scale / 2f, half = stroke / 2f * Mathf.Sqrt(1f + slope * slope);
+				p.Column(c0 + c, mean[c] - half, mean[c] + half, line);
+			}
+		}
+
+		/// <summary>
+		/// The offset chart of a song's page: the notes along the song, and at the right on the same axis how many were how
+		/// early or late (the notes in view; the whole song as a grey line when zoomed in), with the ends of the P95 区间 named.
+		/// </summary>
+		private void DrawOffsets(Rect r, StatsData d, float range, string key, List<int> offsets, NSTiming.Summary sum, int misses, bool windowed)
+		{
+			Rect plot = ChartCard(r);
+			const float names = 42f, gap = 14f;
+			float dw = Mathf.Clamp(plot.width * 0.15f, 48f, 130f), dh = plot.height - 8f;
+			Rect song = new Rect(plot.x, plot.y, plot.width - names - dw - gap, plot.height);
+			Rect dens = new Rect(song.xMax + gap, plot.y, dw, plot.height);
+			float? at = ChartPointer(dens, "dens", 0x5E06, null, true);
+			if (densPlot.Begin(dens, $"{key}|{range}|{windowed}|{TapWindowsMs() != null}"))
+			{
+				float Y(float ms) => OffsetY(ms, range, dens.height);
+				PaintAxis(densPlot, Y, range, dens.width);
+				PaintBars(densPlot, 0f, dens.width, Y, range, offsets, windowed ? d.Offsets : null, sum, d.Sum, JudgeMark(0), StrokeMark, G.TextFaint, 1.1f);
+				densPlot.Apply();
+			}
+			densPlot.Draw(dens);
+			DrawSongTime(song, d, range);
+			if (Event.current.type != EventType.Repaint) return;
+			OffsetAxis(song, range);
+			P95Names(dens.y, dh, range, sum, 18f, 8f, (y, text, end) => G.Text(new Rect(dens.xMax + 6f, y - 9f, names, 18f), text, 11, end ? G.TextColor : G.TextDim));
+			if (misses > 0) G.Text(new Rect(dens.x, dens.yMax + 3f, dw + names, 16f), "MISS " + misses, 12, G.TextDim, false, TextAnchor.UpperLeft);
+			if (!at.HasValue || offsets.Count == 0) return;
+			// The 2 ms under the pointer.
+			float ms0 = range - at.Value * dens.height / dh * range * 2f;
+			int lo = Mathf.FloorToInt(ms0 / 2f) * 2, hi = lo + 2, n = offsets.Count(o => o >= lo && o < hi);
+			string side = hi <= 0 ? "晚" : lo >= 0 ? "早" : "约";
+			string words = $"{side} {Mathf.Min(Mathf.Abs(lo), Mathf.Abs(hi))}–{Mathf.Max(Mathf.Abs(lo), Mathf.Abs(hi))} ms：{n} 个（{(float)n / offsets.Count:P1}）";
+			float at0 = dens.y + OffsetY(Mathf.Clamp(lo + 1, -range, range), range, dens.height);
+			G.Fill(new Rect(dens.x, at0 - 0.5f, dens.width, 1f), Wash(0.3f));
+			float w = G.Measure(words, 12) + 18f;
+			ReadoutBox(new Rect(plot.xMax - w, at0 > dens.center.y ? at0 - 28f : at0 + 6f, w, 22f), words);
+		}
+
+		/// <summary>
+		/// How dense the offsets lie on a 1 ms grid from −range to range: each note a small bell, about half the spread wide, so
+		/// that neither chance nor the frame times of the presses (rows 16.7 ms apart at 60 fps) leave teeth.
+		/// </summary>
+		private static float[] Density(List<int> offsets, float range, float sd)
+		{
+			int R = Mathf.RoundToInt(range);
+			var o = new float[R * 2 + 1];
+			if (offsets.Count == 0) return o;
+			float bell = Mathf.Max(4f, 0.46f * sd), each = 1f / (offsets.Count * bell);
+			int reach = Mathf.CeilToInt(bell * 3f);
+			foreach (int x in offsets)
+			{
+				for (int v = Mathf.Max(-R, x - reach); v <= Mathf.Min(R, x + reach); v++) o[v + R] += each * Mathf.Exp(-0.5f * (v - x) * (v - x) / (bell * bell));
+			}
+			return o;
+		}
+
+		private static float DensityAt(float[] dens, float ms)
+		{
+			int R = dens.Length / 2;
+			float f = Mathf.Clamp(ms + R, 0f, dens.Length - 1);
+			int a = Mathf.FloorToInt(f), b = Mathf.Min(a + 1, dens.Length - 1);
+			return Mathf.Lerp(dens[a], dens[b], f - a);
+		}
+
+		/// <summary>
+		/// How many notes were how early or late, as thin bars of one colour that grow right from <paramref name="left"/> by
+		/// <paramref name="reach"/> at most, one of them on the zero line; dashed rules at the ends of the P95 区间. With
+		/// <paramref name="all"/> the whole song's spread as a line over them. <paramref name="u"/> scales bars and rules. Also
+		/// the share card's.
+		/// </summary>
+		private static void PaintBars(NSPlot p, float left, float reach, Func<float, float> Y, float range, List<int> shown, List<int> all, NSTiming.Summary s, NSTiming.Summary whole, Color color, Color stroke, Color line, float u)
+		{
+			if (s.N == 0) return;
+			float[] a = Density(shown, range, s.Sd), b = all != null ? Density(all, range, whole.Sd) : null;
+			float peak = Mathf.Max(1e-6f, Mathf.Max(a.Max(), b?.Max() ?? 0f)), zero = Y(0f), unit = zero - Y(1f);
+			// Whole pixels from bar to bar and for a bar, so that all look alike.
+			int pitch = Mathf.Max(3, Mathf.RoundToInt(5f * u * p.Scale)), thick = Mathf.Max(2, Mathf.RoundToInt(3f * u * p.Scale));
+			float centre = Mathf.Round(zero * p.Scale - thick / 2f) + thick / 2f, high = thick / p.Scale;
+			int reachBars = Mathf.CeilToInt(range * unit * p.Scale / pitch);
+			for (int k = -reachBars; k <= reachBars; k++)
+			{
+				float y = (centre + k * pitch) / p.Scale, ms = (zero - y) / unit;
+				if (Mathf.Abs(ms) > range) continue;
+				float v = DensityAt(a, ms) / peak;
+				if (v >= 0.012f) p.Capsule(left, left + Mathf.Max(high, v * reach), y, high, color);
+			}
+			if (b != null)
+			{
+				float px = -1f, py = 0f;
+				for (float ms = range; ms >= -range; ms -= 1f / unit)
+				{
+					float x = left + DensityAt(b, ms) / peak * reach, y = Y(ms);
+					if (px >= 0f) p.Line(px, py, x, y, line, 1.5f);
+					px = x;
+					py = y;
+				}
+			}
+			if (!s.HasP95) return;
+			foreach (float ms in new[] { s.Lo, s.Hi }) p.Dashed(left, Y(Mathf.Clamp(ms, -range, range)), left + reach, Y(Mathf.Clamp(ms, -range, range)), G.Alpha(stroke, 0.75f), 2.5f * u, 3f * u, Mathf.Max(1f / p.Scale, 0.6f * u));
+		}
+
+		/// <summary>
+		/// The ends of the P95 区间 named beside the bars, each at its rule, "P95" between them where there is room: the names
+		/// lie at least <paramref name="line"/> apart and <paramref name="edge"/> inside the axis, which runs from
+		/// <paramref name="top"/> over <paramref name="H"/>. <paramref name="draw"/> gets the middle, the text and whether it is an end.
+		/// </summary>
+		private static void P95Names(float top, float H, float range, NSTiming.Summary s, float line, float edge, Action<float, string, bool> draw)
+		{
+			if (!s.HasP95) return;
+			float Y(float ms) => top + (1f - (Mathf.Clamp(ms, -range, range) + range) / (range * 2f)) * H;
+			float hi = Mathf.Max(Y(s.Hi), top + edge), lo = Mathf.Min(Y(s.Lo), top + H - edge), apart = line - (lo - hi);
+			if (apart > 0f)
+			{
+				hi -= apart / 2f;
+				lo += apart / 2f;
+			}
+			draw(hi, NSTiming.Side(s.Hi), true);
+			draw(lo, NSTiming.Side(s.Lo), true);
+			if (lo - hi >= line * 2f) draw((lo + hi) / 2f, "P95", false);
+		}
+
+		/// <summary>Like a player's progress bar: the whole song, the shown part as a window to drag; zoom out, in and 全曲.</summary>
+		private void DrawScrubber(Rect r, StatsData d)
+		{
+			const float b = 34f, gap = 6f;
+			Rect track = new Rect(r.x, r.y + 3f, r.width - 3f * b - 3f * gap, r.height - 6f);
+			float span = songView1 - songView0, center = songView0 + span / 2f;
+			if (G.Button(new Rect(track.xMax + gap, r.y, b, r.height), null, ReNotesIcon.ZoomOut, G.Look.Panel, false, "缩小（看更长一段）")) SetSongView(d, span * 2f, center, 0.5f);
+			if (G.Button(new Rect(track.xMax + gap * 2f + b, r.y, b, r.height), null, ReNotesIcon.ZoomIn, G.Look.Panel, false, "放大（看更短一段）")) SetSongView(d, span / 2f, center, 0.5f);
+			if (G.Button(new Rect(track.xMax + gap * 3f + b * 2f, r.y, b, r.height), null, ReNotesIcon.Fit, G.Look.Panel, false, "全曲")) SetSongView(d, d.End, 0f, 0f);
+
+			int id = GUIUtility.GetControlID(0x5E05, FocusType.Passive);
+			Event e = Event.current;
+			Func<float, float> Sec = x => Mathf.Clamp01((x - track.x) / track.width) * d.End;
+			float wx = track.x + songView0 / d.End * track.width, ww = Mathf.Max(10f, span / d.End * track.width);
+			Rect win = new Rect(Mathf.Min(wx, track.xMax - ww), track.y, ww, track.height);
+			switch (e.GetTypeForControl(id))
+			{
+			case EventType.MouseDown:
+				if (e.button == 0 && track.Contains(e.mousePosition))
+				{
+					GUIUtility.hotControl = id;
+					// Grab the window where it was taken, or jump it to the press.
+					scrubGrab = win.Contains(e.mousePosition) ? Sec(e.mousePosition.x) - songView0 : span / 2f;
+					SetSongView(d, span, Sec(e.mousePosition.x) - scrubGrab, 0f);
+					e.Use();
+				}
+				break;
+			case EventType.MouseDrag:
+				if (GUIUtility.hotControl == id)
+				{
+					SetSongView(d, span, Sec(e.mousePosition.x) - scrubGrab, 0f);
+					e.Use();
+				}
+				break;
+			case EventType.MouseUp:
+				if (GUIUtility.hotControl == id)
+				{
+					GUIUtility.hotControl = 0;
+					e.Use();
+				}
+				break;
+			}
+			if (e.type != EventType.Repaint) return;
+			G.Round(track, 8f, G.TrackColor);
+			// The smoothed mean along the whole song, faint, so the bar shows where the timing drifts.
+			if (d.Mean != null)
+			{
+				float mid = track.center.y;
+				for (float x = 0f; x < track.width; x += 2f)
+				{
+					var v = SmoothAt(d, (x + 1f) / track.width * d.End);
+					if (v.weight < 2f) continue;
+					float h = Mathf.Clamp(v.mean / 60f, -1f, 1f) * (track.height / 2f - 2f);
+					G.Fill(new Rect(track.x + x, h > 0f ? mid - h : mid, 2f, Mathf.Max(1f, Mathf.Abs(h))), G.Alpha(StrokeMark, 0.7f));
+				}
+			}
+			G.Round(win, 6f, G.Accent(0.1f));
+			G.RoundOutline(win, 6f, 2f, G.AccentLight);
+			string label = $"{Clock(songView0, span)} – {Clock(songView1, span)}";
+			if (win.width > G.Measure(label, 11, false, ReNotesFont.Mono) + 10f)
+			{
+				float lw = G.Measure(label, 11, false, ReNotesFont.Mono) + 12f;
+				G.Round(new Rect(win.center.x - lw / 2f, win.center.y - 8f, lw, 16f), 8f, G.Alpha(G.PanelColor, 0.88f));
+				G.Text(win, label, 11, G.TextColor, false, TextAnchor.MiddleCenter, false, ReNotesFont.Mono);
+			}
+		}
+
+		private float scrubGrab;
+
+		/// <summary>m:ss, or m:ss.s when zoomed in close.</summary>
+		private static string Clock(float sec, float span = 999f)
+		{
+			sec = Mathf.Max(0f, sec);
+			int m = (int)(sec / 60f);
+			float rest = sec - m * 60f;
+			return span < 30f ? $"{m}:{rest:00.0}" : $"{m}:{(int)rest:00}";
+		}
+
+		private void DrawTrend(Rect r, StatsData d)
+		{
+			Rect plot = ChartCard(r);
+			List<NSStats.Play> plays = d.Trend;
+			float reach = plays.Max(p => Mathf.Abs(p.Mean) + p.TimingSummary.Ci95);
+			float range = Mathf.Clamp(Mathf.Ceil(reach * 1.2f / 5f) * 5f, 5f, 60f);
+			float? at = ChartPointer(plot, "trend", 0x5E03);
+			int slots = Mathf.Max(plays.Count, 10);
+			if (trendPlot.Begin(plot, $"{d.Key}|{range}"))
+			{
+				float W = plot.width, H = plot.height;
+				Func<float, float> Y = ms => (1f - (Mathf.Clamp(ms, -range, range) + range) / (range * 2f)) * H;
+				float step = W / slots;
+				trendPlot.Box(0f, Y(0f) - 0.5f, W, Y(0f) + 0.5f, Wash(0.25f));
+				for (int i = 0; i < plays.Count; i++)
+				{
+					NSStats.Play p = plays[i];
+					float x = (i + 0.5f) * step, ci = p.TimingSummary.Ci95;
+					trendPlot.Box(x - 0.75f, Y(p.Mean + ci), x + 0.75f, Y(p.Mean - ci), G.TextDim);
+					trendPlot.Box(x - 3f, Y(p.Mean + ci) - 0.75f, x + 3f, Y(p.Mean + ci) + 0.75f, G.TextDim);
+					trendPlot.Box(x - 3f, Y(p.Mean - ci) - 0.75f, x + 3f, Y(p.Mean - ci) + 0.75f, G.TextDim);
+					trendPlot.Dot(x, Y(p.Mean), 4f, StrokeMark);
+				}
+				trendPlot.Apply();
+			}
+			trendPlot.Draw(plot);
+			if (Event.current.type != EventType.Repaint) return;
+			AxisLabel(plot, plot.y + 4f, $"早 {range:0}");
+			AxisLabel(plot, plot.center.y, "0 ms");
+			AxisLabel(plot, plot.yMax - 4f, $"晚 {range:0}");
+			XLabel(plot, plot.x, "旧", TextAnchor.UpperLeft);
+			XLabel(plot, plot.xMax, "新", TextAnchor.UpperRight);
+			int k = at.HasValue ? Mathf.FloorToInt(at.Value * slots) : -1;
+			if (k >= 0 && k < plays.Count)
+			{
+				NSStats.Play p = plays[k];
+				DrawReadout(plot, (k + 0.5f) / slots, $"{PlayCaption(p)} · 平均 {NSTiming.Lean(p.Mean)}（±{p.TimingSummary.Ci95:0.0}）· σ {p.Sd:0.0} ms · {p.Timed} 个音符");
+			}
+		}
+
+		/// <summary>When and what: "12-06 19:54 迷星叫 EXPERT".</summary>
+		private string PlayCaption(NSStats.Play p)
+		{
+			return $"{When(p)} {PlayName(p)}";
+		}
+
+		private void DrawRateSection(ref G.Column col, List<NSStats.Play> plays, string key)
+		{
+			Heading(col.Take(24f, 6f), "PERFECT 率", null);
+			Legend(ref col, Swatch.Box(JudgeMark(0), "PERFECT"), Swatch.Box(JudgeMark(1), "GREAT"));
+			DrawRateChart(col.Take(160f, 18f), plays, key);
+		}
+
+		private const float NinesTop = 3.6f;
+
+		private static readonly float[] RateTicks = { 0.5f, 0.9f, 0.99f, 0.999f, 1f };
+
+		private static readonly string[] RateTickNames = { "50%", "90%", "99%", "99.9%", "100%" };
+
+		/// <summary>
+		/// The rate axis: −log₁₀ of the part short of 100% (50% → 0.3, 90% → 1, 99% → 2, 99.9% → 3), so a note or two short of
+		/// an AP still shows; at most 3.25 below 100%, which sits a step above.
+		/// </summary>
+		private static float Nines(float rate) => rate >= 1f ? NinesTop : Mathf.Min(3.25f, -Mathf.Log10(Mathf.Max(1e-6f, 1f - rate)));
+
+		private static float PerfectGreatRate(NSStats.Play p) => p.Judged > 0 ? (float)(p.Perfect + p.Great) / p.Judged : 0f;
+
+		/// <summary>A rate in %, never rounded up to 100 (two decimals from 99.5%).</summary>
+		private static string Pct(float v)
+		{
+			if (v >= 1f) return "100%";
+			bool fine = v >= 0.995f;
+			float k = fine ? 100f : 10f;
+			return (Mathf.Floor(v * 100f * k) / k).ToString(fine ? "0.00" : "0.0") + "%";
+		}
+
+		/// <summary>One bar per play, oldest on the left: its PERFECT rate, then in GREAT's colour on up to PERFECT + GREAT.</summary>
+		private void DrawRateChart(Rect r, List<NSStats.Play> plays, string key)
+		{
+			if (plays.Count == 0) return;
+			Rect plot = ChartCard(r);
+			float? at = ChartPointer(plot, "rate", 0x5E04);
+			int slots = Mathf.Max(plays.Count, 10);
+			float bottom = Nines(Mathf.Min(0.5f, Mathf.Floor(plays.Min(p => p.PerfectRate) * 10f) / 10f)) - 0.05f;
+			Func<float, float> Y = v => (1f - (Nines(v) - bottom) / (NinesTop - bottom)) * plot.height;
+			if (ratePlot.Begin(plot, key + "|" + plays.Count + "|" + plays[plays.Count - 1].At))
+			{
+				float W = plot.width, H = plot.height, step = W / slots, bw = Mathf.Min(34f, step - 3f);
+				foreach (float v in RateTicks)
+				{
+					if (Nines(v) >= bottom) ratePlot.Box(0f, Y(v) - 0.5f, W, Y(v) + 0.5f, Wash(0.07f));
+				}
+				for (int i = 0; i < plays.Count; i++)
+				{
+					NSStats.Play p = plays[i];
+					float x0 = i * step + (step - bw) / 2f, yp = Mathf.Min(H - 2f, Y(p.PerfectRate)), yg = Y(PerfectGreatRate(p));
+					ratePlot.Box(x0, yp, x0 + bw, H, JudgeMark(0));
+					if (yg < yp - 1.5f) ratePlot.Box(x0, yg, x0 + bw, yp - 1f, JudgeMark(1));
+				}
+				ratePlot.Apply();
+			}
+			ratePlot.Draw(plot);
+			if (Event.current.type != EventType.Repaint) return;
+			for (int i = 0; i < RateTicks.Length; i++)
+			{
+				if (Nines(RateTicks[i]) >= bottom) AxisLabel(plot, plot.y + Y(RateTicks[i]), RateTickNames[i]);
+			}
+			XLabel(plot, plot.x, "旧", TextAnchor.UpperLeft);
+			XLabel(plot, plot.xMax, "新", TextAnchor.UpperRight);
+			int k = at.HasValue ? Mathf.FloorToInt(at.Value * slots) : -1;
+			if (k >= 0 && k < plays.Count)
+			{
+				NSStats.Play p = plays[k];
+				DrawReadout(plot, (k + 0.5f) / slots, $"{PlayCaption(p)} · PERFECT {Pct(p.PerfectRate)} · 加 GREAT {Pct(PerfectGreatRate(p))}");
+			}
+		}
+
+		/// <summary>A legend entry: a box, a dot, a solid rule, a dashed rule or a cross with its label.</summary>
+		private struct Swatch
+		{
+			public int Kind;
+			public Color Color;
+			public string Label;
+
+			public static Swatch Box(Color c, string label) => new Swatch { Kind = 0, Color = c, Label = label };
+			public static Swatch Dot(Color c, string label) => new Swatch { Kind = 1, Color = c, Label = label };
+			public static Swatch Rule(Color c, string label) => new Swatch { Kind = 2, Color = c, Label = label };
+			public static Swatch Dash(Color c, string label) => new Swatch { Kind = 3, Color = c, Label = label };
+			public static Swatch Cross(Color c, string label) => new Swatch { Kind = 4, Color = c, Label = label };
+		}
+
+		/// <summary>
+		/// A chart's legend, taken from the column: on one line of 18 when its swatches fit, else on as many as they need (a
+		/// narrow column wraps it rather than leaving the last swatches out).
+		/// </summary>
+		private static void Legend(ref G.Column col, params Swatch[] items)
+		{
+			const float lineHeight = 18f, lineGap = 2f;
+			int lines = 1;
+			float x = 0f;
+			foreach (Swatch s in items)
+			{
+				float tw = G.Measure(s.Label, 12);
+				if (x > 0f && x + 18f + tw > col.W)
+				{
+					lines++;
+					x = 0f;
+				}
+				x += 16f + tw + 14f;
+			}
+			Rect area = col.Take(lines * lineHeight + (lines - 1) * lineGap, 8f);
+			if (Event.current.type != EventType.Repaint) return;
+			x = area.x;
+			float top = area.y;
+			foreach (Swatch s in items)
+			{
+				float tw = G.Measure(s.Label, 12);
+				if (x > area.x && x + 18f + tw > area.xMax)
+				{
+					x = area.x;
+					top += lineHeight + lineGap;
+				}
+				DrawSwatch(new Rect(x, top, tw, lineHeight), s);
+				x += 16f + tw + 14f;
+			}
+		}
+
+		/// <summary>One swatch of a legend and its name, from the left of <paramref name="r"/> (as wide as the name).</summary>
+		private static void DrawSwatch(Rect r, Swatch s)
+		{
+			float x = r.x, y = r.center.y;
+			switch (s.Kind)
+			{
+			case 0:
+				G.Fill(new Rect(x, y - 5f, 10f, 10f), s.Color);
+				break;
+			case 1:
+				G.Round(new Rect(x + 1f, y - 4f, 8f, 8f), 4f, s.Color);
+				break;
+			case 2:
+				G.Fill(new Rect(x, y - 1f, 12f, 2f), s.Color);
+				break;
+			case 4:
+				G.Text(new Rect(x, r.y, 12f, r.height), "×", 14, s.Color, true, TextAnchor.MiddleLeft);
+				break;
+			default:
+				G.Fill(new Rect(x, y - 0.5f, 4f, 1f), s.Color);
+				G.Fill(new Rect(x + 7f, y - 0.5f, 4f, 1f), s.Color);
+				break;
+			}
+			G.Text(new Rect(x + 16f, r.y, r.width + 4f, r.height), s.Label, 12, G.TextDim);
+		}
+
+		/// <summary>A row of figures, wrapping to two per row when narrow.</summary>
+		private static void Tiles(ref G.Column col, params (string label, string value, string note)[] tiles)
+		{
+			const float gap = 10f, th = 70f;
+			// One row when every tile's text fits in it, else two per row (a phone's narrow panel).
+			float need = tiles.Max(t => Mathf.Max(G.Measure(t.value, 18, true), Mathf.Max(G.Measure(t.label, 12), t.note != null ? G.Measure(t.note, 11) : 0f))) + 24f;
+			int perRow = (col.W - gap * (tiles.Length - 1)) / tiles.Length >= need ? tiles.Length : 2;
+			int rows = (tiles.Length + perRow - 1) / perRow;
+			Rect area = col.Take(rows * th + (rows - 1) * gap, 14f);
+			if (Event.current.type != EventType.Repaint) return;
+			float tw = (area.width - gap * (perRow - 1)) / perRow;
+			for (int i = 0; i < tiles.Length; i++)
+			{
+				Rect t = new Rect(area.x + (i % perRow) * (tw + gap), area.y + (i / perRow) * (th + gap), tw, th);
+				G.Card(t);
+				G.Line(new Rect(t.x + 12f, t.y + 8f, t.width - 24f, 16f), tiles[i].label, 12, G.TextDim);
+				G.Line(new Rect(t.x + 12f, t.y + 25f, t.width - 24f, 24f), tiles[i].value, 18, G.TextColor, true);
+				if (tiles[i].note != null) G.Line(new Rect(t.x + 12f, t.y + 49f, t.width - 24f, 16f), tiles[i].note, 11, G.TextFaint);
+			}
+		}
+
+		private static string When(NSStats.Play p) => DateTimeOffset.FromUnixTimeMilliseconds(p.At).LocalDateTime.ToString("MM-dd HH:mm");
+
+		private string PlayName(NSStats.Play p)
+		{
+			return StatsTitle(p.Song) + " " + DifficultyLabel(p.Difficulty);
+		}
+
+		/// <summary>One play: when, the score, its judgments, its mean offset; the picture of it at the right.</summary>
+		private void DrawPlayLine(ref G.Column col, NSStats.Play p, string title)
+		{
+			string when = When(p);
+			string badge = p.AllPerfect ? "AP" : p.FullCombo ? "FC" : "  ";
+			string timing = p.Timed > 0 ? $"  {p.Mean,5:+0.0;-0.0;0.0}ms σ{p.Sd:0}" : string.Empty;
+			string ap = p.AllPerfect ? string.Empty : $"  AP−{p.ApLoss}";
+			string stops = (p.Pauses > 0 ? $"  暂停{p.Pauses}" : string.Empty) + (p.Interrupts > 0 ? $"  切出{p.Interrupts}" : string.Empty);
+			if (title != null) G.Line(col.Take(18f, 0f), title, 12, G.TextDim);
+			Rect line = col.Take(24f, title != null ? 8f : 4f);
+			bool picked = !statsPooled && statsData?.One != null && statsData.One.At == p.At;
+			if (G.Button(new Rect(line.xMax - 28f, line.y, 28f, 24f), null, ReNotesIcon.Image, G.Look.Ghost, false, "这一局的成绩图")) OpenShare(p);
+			line.width -= 34f;
+			// The line picks the play for the 判定偏差 above (a play without a single press has none).
+			bool hover = false, down = false;
+			if (p.Timed > 0 && G.Click(line, 0x6C0000 + (int)(p.At & 0xFFFF), out hover, out down) && !picked)
+			{
+				statsPooled = false;
+				statsPlayAt = p.At;
+				statsDetailScroll.y = Mathf.Max(0f, statsTimingY - 8f);
+			}
+			if (Event.current.type == EventType.Repaint && (picked || hover && p.Timed > 0))
+			{
+				G.Round(new Rect(line.x - 6f, line.y, line.width + 6f, line.height), 6f, picked ? G.Accent(0.18f) : down ? G.Colors.Press : G.Colors.Hover);
+			}
+			G.Line(line,
+				$"{when}  {p.Score,9:N0}  {badge}  P {p.Perfect} GR {p.Great} GD {p.Good} B {p.Bad} M {p.Miss}  {Pct(p.PerfectRate)}{ap}{timing}{stops}", 12, G.TextColor, false, TextAnchor.MiddleLeft, ReNotesFont.Mono);
+		}
+	}
+}

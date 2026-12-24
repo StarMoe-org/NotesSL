@@ -1,0 +1,152 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2705215ac5b84b70bacc50632be6e391, type: 3}
+  m_Name: TMP Settings
+  m_EditorClassIdentifier: 
+  assetVersion: 2
+  m_TextWrappingMode: 1
+  m_enableKerning: 1
+  m_ActiveFontFeatures: 6e72656b
+  m_enableExtraPadding: 0
+  m_enableTintAllSprites: 0
+  m_enableParseEscapeCharacters: 1
+  m_EnableRaycastTarget: 1
+  m_GetFontFeaturesAtRuntime: 0
+  m_missingGlyphCharacter: 0
+  m_ClearDynamicDataOnBuild: 1
+  m_warningsDisabled: 0
+  m_defaultFontAsset: {fileID: 0}
+  m_defaultFontAssetPath: Fonts & Materials/
+  m_defaultFontSize: 36
+  m_defaultAutoSizeMinRatio: 0.5
+  m_defaultAutoSizeMaxRatio: 2
+  m_defaultTextMeshProTextContainerSize: {x: 20, y: 5}
+  m_defaultTextMeshProUITextContainerSize: {x: 200, y: 50}
+  m_autoSizeTextContainer: 0
+  m_IsTextObjectScaleStatic: 0
+  m_fallbackFontAssets: []
+  m_matchMaterialPreset: 1
+  m_HideSubTextObjects: 0
+  m_defaultSpriteAsset: {fileID: 0}
+  m_defaultSpriteAssetPath: Sprite Assets/
+  m_enableEmojiSupport: 0
+  m_MissingCharacterSpriteUnicode: 0
+  m_EmojiFallbackTextAssets: []
+  m_defaultColorGradientPresetsPath: Color Gradient Presets/
+  m_defaultStyleSheet: {fileID: 7261757681194861580}
+  m_StyleSheetsResourcePath: Style Sheets/
+  m_leadingCharacters: {fileID: 4900000, guid: cc7cb1a328a840ffe481021da51d1228, type: 3}
+  m_followingCharacters: {fileID: 4900000, guid: af858fabf3449af75e9888e6023139d1, type: 3}
+  m_UseModernHangulLineBreakingRules: 0
+--- !u!114 &7261757681194861580
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab2114bdc8544297b417dfefe9f1e410, type: 3}
+  m_Name: StyleSheet
+  m_EditorClassIdentifier: 
+  m_StyleList:
+  - m_Name: color_main
+    m_HashCode: 1913813033
+    m_OpeningDefinition: '<color=#051233>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000003000000035000000310000003200000033000000330000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_em
+    m_HashCode: 482919690
+    m_OpeningDefinition: '<color=#e94775>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000006500000039000000340000003700000037000000350000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_result_main_zero
+    m_HashCode: -869814526
+    m_OpeningDefinition: '<color=#8190A2>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000003800000031000000390000003000000041000000320000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_result_item_zero
+    m_HashCode: -675083300
+    m_OpeningDefinition: '<color=#DDDEE9>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000004400000044000000440000004500000045000000390000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_padding_zero
+    m_HashCode: 2028570990
+    m_OpeningDefinition: '<color=#e8ebf2>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000006500000038000000650000006200000066000000320000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_real_number
+    m_HashCode: 1060904644
+    m_OpeningDefinition: '<color=#3E52CC>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000003300000045000000350000003200000043000000430000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_padding_zero_v2
+    m_HashCode: -2019139947
+    m_OpeningDefinition: '<alpha=#33>'
+    m_ClosingDefinition: '<alpha=#FF>'
+    m_OpeningTagArray: 3c000000610000006c0000007000000068000000610000003d0000002300000033000000330000003e000000
+    m_ClosingTagArray: 3c000000610000006c0000007000000068000000610000003d0000002300000046000000460000003e000000
+  - m_Name: Normal
+    m_HashCode: -1183493901
+    m_OpeningDefinition: 
+    m_ClosingDefinition: 
+    m_OpeningTagArray: 
+    m_ClosingTagArray: 
+  - m_Name: color_number_positive
+    m_HashCode: 480715189
+    m_OpeningDefinition: '<color=#66FF8C>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000003600000036000000460000004600000038000000430000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_number_negative
+    m_HashCode: -440060931
+    m_OpeningDefinition: '<color=#C5CFFF>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000004300000035000000430000004600000046000000460000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_number_normal
+    m_HashCode: -325126099
+    m_OpeningDefinition: '<color=#FFFFFF>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000004600000046000000460000004600000046000000460000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_positive
+    m_HashCode: -1483719479
+    m_OpeningDefinition: '<color=#66ff8c>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000003600000036000000660000006600000038000000630000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_negative
+    m_HashCode: 1720363009
+    m_OpeningDefinition: '<color=#ff4d4d>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000006600000066000000340000006400000034000000640000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: color_cost
+    m_HashCode: 1913469481
+    m_OpeningDefinition: '<color=#c5cfff>'
+    m_ClosingDefinition: '</color>'
+    m_OpeningTagArray: 3c000000630000006f0000006c0000006f000000720000003d000000230000006300000035000000630000006600000066000000660000003e000000
+    m_ClosingTagArray: 3c0000002f000000630000006f0000006c0000006f000000720000003e000000
+  - m_Name: a
+    m_HashCode: 65
+    m_OpeningDefinition: 
+    m_ClosingDefinition: 
+    m_OpeningTagArray: 
+    m_ClosingTagArray: 
